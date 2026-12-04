@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180" fill="none">
+  <rect width="240" height="180" fill="#f8fafc"/>
+  <rect x="55" y="45" width="130" height="90" rx="4" fill="#e2e8f0" stroke="#cbd5e1"/>
+  <rect x="95" y="65" width="50" height="50" rx="4" fill="#cbd5e1"/>
+  <text x="120" y="155" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="10">Motherboard placeholder</text>
+</svg>

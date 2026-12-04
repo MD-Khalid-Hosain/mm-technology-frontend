@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180" fill="none">
+  <rect width="240" height="180" fill="#f8fafc"/>
+  <rect x="50" y="70" width="140" height="40" rx="3" fill="#e2e8f0" stroke="#cbd5e1"/>
+  <text x="120" y="95" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">RAM placeholder</text>
+</svg>

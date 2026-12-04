@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  --brand-primary: #0756a4;
+  --brand-primary-hover: #064a8d;
+  --brand-navy: #092b50;
+  --brand-orange: #f36b16;
+  --brand-gold: #f7b900;
+  --background: #f4f7fb;
+  --foreground: #182b45;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --white: #ffffff;
+  --font-category-nav: "Segoe UI", Arial, sans-serif;
+
+  /* Semantic aliases used across components */
+  --navy: var(--brand-navy);
+  --navy-deep: var(--brand-navy);
+  --price: var(--brand-primary);
+  --orange: var(--brand-orange);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-navy: var(--brand-navy);
+  --color-navy-deep: var(--brand-navy);
+  --color-primary: var(--brand-primary);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-gold: var(--brand-gold);
+  --color-price: var(--brand-primary);
+  --color-save: var(--brand-orange);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+}
