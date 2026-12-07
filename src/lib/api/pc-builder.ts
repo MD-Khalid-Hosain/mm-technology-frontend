@@ -1,0 +1,156 @@
+import { cacheLife } from "next/cache";
+import { builderGroups } from "@/data/pcBuilder";
+import { products } from "@/data/products";
+import { devStore } from "@/lib/api/account";
+import { readDevToken } from "@/lib/api/auth";
+import { getProductsByCategory, listProducts } from "@/lib/api/catalog";
+import { COMPAT_PEERS, compatIssue, compatOf, peerParam, toBuilderProduct } from "@/lib/pc-compat";
+import type { ListingQuery } from "@/types/listing";
+import type {
+  BuilderComponent,
+  BuilderComponentKey,
+  BuilderGroup,
+  BuilderListing,
+  BuilderSelection,
+} from "@/types/pc-builder";
+import type { Product } from "@/types/product";
+
+/*
+ * PC Builder data access (mock data today). Laravel equivalents:
+ *   GET  /api/pc-builder/components
+ *   GET  /api/pc-builder/components/{key}/products?with_processor=&with_motherboard=&with_ram=&{listing query}
+ *   POST /api/pc-builds   (Bearer token) { items: [{ component, product_id }] }
+ */
+
+const AVAILABLE_FIRST: Record<Product["stockStatus"], number> = {
+  in_stock: 0,
+  pre_order: 1,
+  upcoming: 2,
+  out_of_stock: 3,
+};
+
+export async function getBuilderGroups(): Promise<BuilderGroup[]> {
+  "use cache";
+  cacheLife("hours");
+  return builderGroups;
+}
+
+export function findBuilderComponent(key: string): BuilderComponent | undefined {
+  return builderGroups.flatMap((group) => group.components).find((component) => component.key === key);
+}
+
+/** Product ids of the chosen peers, read from `with_processor=…` style params. */
+export function parsePeerIds(
+  key: BuilderComponentKey,
+  params: Record<string, string | string[] | undefined>,
+): Partial<Record<BuilderComponentKey, string>> {
+  const ids: Partial<Record<BuilderComponentKey, string>> = {};
+  for (const peer of COMPAT_PEERS[key] ?? []) {
+    const raw = params[peerParam(peer)];
+    const id = Array.isArray(raw) ? raw[0] : raw;
+    if (id && /^[a-z0-9-]{1,60}$/i.test(id)) {
+      ids[peer] = id;
+    }
+  }
+  return ids;
+}
+
+/**
+ * The "Choose component" listing for one slot: facets, filters, sort and
+ * pagination over the slot's categories. When peers are chosen (e.g. a
+ * processor for the motherboard slot) only compatible products are listed.
+ */
+export async function getBuilderListing(
+  key: BuilderComponentKey,
+  peerIds: Partial<Record<BuilderComponentKey, string>>,
+  query: ListingQuery,
+): Promise<BuilderListing | null> {
+  "use cache";
+  cacheLife("minutes");
+
+  const component = findBuilderComponent(key);
+  if (!component) {
+    return null;
+  }
+
+  const lists = await Promise.all(component.categorySlugs.map((slug) => getProductsByCategory(slug)));
+  const unique = new Map(lists.flat().map((product) => [product.id, product]));
+
+  const build: BuilderSelection = {};
+  for (const peer of COMPAT_PEERS[key] ?? []) {
+    const product = products.find((item) => item.id === peerIds[peer]);
+    if (product) {
+      build[peer] = toBuilderProduct(product);
+    }
+  }
+
+  // "Default" order: available first, then cheapest.
+  const candidates = [...unique.values()]
+    .filter((product) => compatIssue(key, { compat: compatOf(product) }, build) === null)
+    .sort((a, b) => AVAILABLE_FIRST[a.stockStatus] - AVAILABLE_FIRST[b.stockStatus] || a.price - b.price);
+
+  const considered = Object.values(build).filter((product) => product.compat);
+  const compatibleWith = considered.length
+    ? considered
+        .map((product) => {
+          const detail =
+            key === "ram"
+              ? (product.compat?.memoryType ?? product.compat?.memorySupport?.join("/"))
+              : product.compat?.socket;
+          return detail ? `${product.name} (${detail})` : product.name;
+        })
+        .join(" and ")
+    : undefined;
+
+  return { ...listProducts(candidates, query), compatibleWith };
+}
+
+/** Saves a build to the customer's account. Throws when the API fails. */
+export async function saveCustomerBuild(
+  token: string,
+  items: { component: BuilderComponentKey; productId: string }[],
+): Promise<{ id: string }> {
+  const baseUrl = process.env.API_BASE_URL;
+  if (baseUrl) {
+    const response = await fetch(`${baseUrl}/api/pc-builds`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        items: items.map((item) => ({ component: item.component, product_id: item.productId })),
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw new Error(`Save build failed with status ${response.status}`);
+    }
+    return (await response.json()) as { id: string };
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("API_BASE_URL is not configured");
+  }
+
+  // Development mock: keep the build (with product snapshots) for "Saved PC Builds".
+  const customer = readDevToken(token);
+  if (!customer) {
+    throw new Error("Not signed in");
+  }
+  const saved = items.flatMap((item) => {
+    const product = products.find((entry) => entry.id === item.productId);
+    const component = findBuilderComponent(item.component);
+    return product && component
+      ? [{ component: component.label, productId: product.id, name: product.name, price: product.price }]
+      : [];
+  });
+  const build = {
+    id: `demo-${crypto.randomUUID()}`,
+    createdAt: new Date().toISOString(),
+    total: saved.reduce((sum, item) => sum + item.price, 0),
+    items: saved,
+  };
+  devStore(customer.id).builds.unshift(build);
+  return { id: build.id };
+}

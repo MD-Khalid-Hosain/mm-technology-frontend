@@ -1,8 +1,9 @@
 import {
   BatteryCharging,
   Box,
-  Cpu,
   CircuitBoard,
+  Cpu,
+  Gpu,
   HardDrive,
   Headphones,
   Keyboard,
@@ -10,21 +11,23 @@ import {
   MemoryStick,
   Monitor,
   Mouse,
+  PcCase,
   Printer,
   Router,
   Watch,
   type LucideIcon,
 } from "lucide-react";
+import type { CategoryIconName } from "@/types/category";
 
-const iconMap: Record<string, LucideIcon> = {
+const iconMap: Record<CategoryIconName, LucideIcon> = {
   laptop: Laptop,
-  monitor: Monitor,
+  desktop: PcCase,
   cpu: Cpu,
   "circuit-board": CircuitBoard,
-  gpu: Cpu,
+  gpu: Gpu,
   "memory-stick": MemoryStick,
   "hard-drive": HardDrive,
-  display: Monitor,
+  monitor: Monitor,
   box: Box,
   keyboard: Keyboard,
   mouse: Mouse,
@@ -36,11 +39,11 @@ const iconMap: Record<string, LucideIcon> = {
 };
 
 type CategoryIconProps = {
-  name: string;
+  name: CategoryIconName;
   className?: string;
 };
 
 export function CategoryIcon({ name, className = "h-7 w-7" }: CategoryIconProps) {
   const Icon = iconMap[name] ?? Box;
-  return <Icon className={`text-primary ${className}`} strokeWidth={1.5} />;
+  return <Icon className={`text-primary ${className}`} strokeWidth={1.5} aria-hidden />;
 }

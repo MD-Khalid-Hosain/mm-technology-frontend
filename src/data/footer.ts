@@ -16,20 +16,6 @@ export const policyLinks = [
   "Refund and Return Policy",
 ] as const;
 
-export const paymentMethods = [
-  "Visa",
-  "Mastercard",
-  "Amex",
-  "DBBL",
-  "bKash",
-  "Nagad",
-  "Rocket",
-  "Upay",
-  "Bank",
-  "Cash",
-  "COD",
-] as const;
-
 export const affiliationLogos = {
   primary: "BASIS",
   secondary: ["BCS", "ECS", "e-CAB"],

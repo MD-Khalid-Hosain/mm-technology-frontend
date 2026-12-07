@@ -1,44 +1,99 @@
 @import "tailwindcss";
 
 :root {
+  /* Official MM Technology brand palette */
   --brand-primary: #0756a4;
-  --brand-primary-hover: #064a8d;
   --brand-navy: #092b50;
   --brand-orange: #f36b16;
+  /* Darker orange for surfaces that carry white text (4.67:1, WCAG AA). */
+  --brand-orange-strong: #c84c06;
   --brand-gold: #f7b900;
   --background: #f4f7fb;
-  --foreground: #182b45;
-  --muted: #64748b;
-  --border: #e2e8f0;
   --white: #ffffff;
-  --font-category-nav: "Segoe UI", Arial, sans-serif;
 
-  /* Semantic aliases used across components */
-  --navy: var(--brand-navy);
-  --navy-deep: var(--brand-navy);
-  --price: var(--brand-primary);
-  --orange: var(--brand-orange);
+  /* Neutrals */
+  --foreground: #182b45;
+  /* 5.1:1 on --background, 5.5:1 on white (WCAG AA). */
+  --muted: #5a6a80;
+  --border: #e2e8f0;
+
+  /* Semantic status colours (availability only). */
+  --success: #15803d;
+  --danger: #b91c1c;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-navy: var(--brand-navy);
-  --color-navy-deep: var(--brand-navy);
   --color-primary: var(--brand-primary);
   --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-strong: var(--brand-orange-strong);
   --color-brand-gold: var(--brand-gold);
-  --color-price: var(--brand-primary);
-  --color-save: var(--brand-orange);
   --color-border: var(--border);
   --color-muted: var(--muted);
-  --font-sans: var(--font-inter);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  /* Noto Sans Bengali only supplies the ৳ glyph that Inter lacks. */
+  --font-sans: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
+}
+
+@theme {
+  /* Main category navigation: Segoe UI Bold 14px (Windows); closest system UI font elsewhere. */
+  --font-nav: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  /* Entrance motion for panels that mount on open (menus, search bar, FABs). */
+  --animate-drop-in: drop-in 180ms ease-out;
+  --animate-rise-in: rise-in 180ms ease-out;
+  --animate-fade-in: fade-in 150ms ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.92);
+    }
+  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   font-size: 1rem;
   line-height: 1.6;
+}
+
+/* PC Builder "Download PDF": print only the quotation sheet. */
+#build-print {
+  display: none;
+}
+
+@media print {
+  html.print-build body > *:not(#build-print) {
+    display: none !important;
+  }
+
+  html.print-build #build-print {
+    display: block;
+  }
+
+  html.print-build,
+  html.print-build body {
+    background: #fff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

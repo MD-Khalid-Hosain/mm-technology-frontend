@@ -1,1 +1,0 @@
-export { CategoryNavbar as Navbar } from "@/components/layout/CategoryNavbar";

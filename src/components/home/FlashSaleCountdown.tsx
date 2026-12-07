@@ -2,51 +2,58 @@
 
 import { useEffect, useState } from "react";
 
-function getTimeLeft() {
-  const end = new Date();
-  end.setDate(end.getDate() + 3);
-  end.setHours(23, 59, 59, 999);
-  const diff = Math.max(0, end.getTime() - Date.now());
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const mins = Math.floor((diff / (1000 * 60)) % 60);
-  const secs = Math.floor((diff / 1000) % 60);
-  return { days, hours, mins, secs };
+function splitRemaining(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return {
+    days: Math.floor(total / 86400),
+    hours: Math.floor((total % 86400) / 3600),
+    mins: Math.floor((total % 3600) / 60),
+    secs: total % 60,
+  };
 }
 
-const placeholder = { days: 2, hours: 14, mins: 32, secs: 8 };
-
-export function FlashSaleCountdown() {
-  const [time, setTime] = useState(placeholder);
+/** Single countdown for the Flash Sale section, driven by the sale end date. */
+export function FlashSaleCountdown({ endsAt }: { endsAt: string }) {
+  // null until mounted so server and client markup match (no fake placeholder values).
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    const id = setInterval(() => setTime(getTimeLeft()), 1000);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
   }, []);
 
+  const end = new Date(endsAt).getTime();
+  const left = now === null ? null : splitRemaining(end - now);
+  const ended = left !== null && end - (now ?? 0) <= 0;
+
   const cells = [
-    { label: "Days", value: time.days },
-    { label: "Hrs", value: time.hours },
-    { label: "Mins", value: time.mins },
-    { label: "Secs", value: time.secs },
+    { label: "Days", short: "d", value: left?.days },
+    { label: "Hours", short: "h", value: left?.hours },
+    { label: "Minutes", short: "m", value: left?.mins },
+    { label: "Seconds", short: "s", value: left?.secs },
   ];
 
   return (
-    <div className="flex gap-1" suppressHydrationWarning>
-      {cells.map((cell) => (
-        <div key={cell.label} className="flex-1 text-center">
-          <CountdownCell value={cell.value} />
-          <span className="mt-0.5 block text-[9px] text-muted">{cell.label}</span>
-        </div>
-      ))}
+    <div className="flex items-center gap-2 text-xs" role="timer" aria-label="Flash sale time remaining">
+      <span className="font-medium text-muted">{ended ? "Sale ended" : "Ends in"}</span>
+      <div className="flex items-center gap-1">
+        {cells.map((cell) => (
+          <span
+            key={cell.label}
+            className="flex min-w-[2.6rem] items-baseline justify-center gap-0.5 rounded bg-navy px-1.5 py-1 font-bold tabular-nums text-white"
+          >
+            {cell.value === undefined ? "--" : String(cell.value).padStart(2, "0")}
+            <abbr title={cell.label} className="text-[10px] font-medium text-white/80 no-underline">
+              {cell.short}
+            </abbr>
+          </span>
+        ))}
+      </div>
     </div>
-  );
-}
-
-function CountdownCell({ value }: { value: number }) {
-  return (
-    <span className="block rounded bg-primary/12 px-1 py-0.5 text-[10px] font-bold tabular-nums text-navy">
-      {String(value).padStart(2, "0")}
-    </span>
   );
 }
