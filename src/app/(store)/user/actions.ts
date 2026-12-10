@@ -12,6 +12,7 @@ import {
   type SaveResult,
 } from "@/lib/api/account";
 import { issueDevToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/api/auth";
+import { usesDevMock } from "@/lib/api/config";
 import { isEmail, normalizeBdPhone, PASSWORD_MIN_LENGTH } from "@/lib/validation";
 import type { AddressState, DeliveryAddress, PasswordState, ProfileState } from "@/types/account";
 
@@ -79,7 +80,7 @@ export async function saveProfile(_previous: ProfileState, formData: FormData): 
     return { error: SERVER_UNREACHABLE, values };
   }
 
-  if (!process.env.API_BASE_URL) {
+  if (usesDevMock("auth")) {
     // Dev mock: the session token carries the customer, so issue an updated one.
     (await cookies()).set(SESSION_COOKIE, issueDevToken({ ...customer, ...values }), {
       httpOnly: true,

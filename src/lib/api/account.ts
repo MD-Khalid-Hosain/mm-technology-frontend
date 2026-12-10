@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_PASSWORD, readDevToken, SESSION_COOKIE } from "@/lib/api/auth";
+import { apiBase, type ApiFeature } from "@/lib/api/config";
 import type { Customer } from "@/types/auth";
 import type {
   AccountOverview,
@@ -26,7 +27,7 @@ import type {
  *   PUT  /api/account/address        { name, phone, district, area, address } → { address } | 422
  *   PUT  /api/account/password       { current_password, password, password_confirmation } → 204 | 422
  *   POST /api/auth/logout            → 204
- * Without API_BASE_URL (development only) a mock keeps data in memory.
+ * Feature "auth" (saved builds: "pc-builder"); while it is off (development only) a mock keeps data in memory.
  */
 
 type FieldErrors<Field extends string> = Partial<Record<Field, string>>;
@@ -34,10 +35,10 @@ export type SaveResult<Field extends string> =
   | { ok: true }
   | { ok: false; error?: string; fieldErrors?: FieldErrors<Field>; unauthenticated?: boolean };
 
-const baseUrl = () => process.env.API_BASE_URL;
+const baseUrl = () => apiBase("auth");
 
-async function apiFetch(token: string, path: string, init: RequestInit = {}) {
-  return fetch(`${baseUrl()}${path}`, {
+async function apiFetch(token: string, path: string, init: RequestInit = {}, feature: ApiFeature = "auth") {
+  return fetch(`${apiBase(feature)}${path}`, {
     ...init,
     headers: {
       Accept: "application/json",
@@ -157,8 +158,8 @@ export async function getOrders(token: string, session: AccountSession): Promise
 }
 
 export async function getSavedBuilds(token: string, session: AccountSession): Promise<SavedBuild[]> {
-  if (baseUrl()) {
-    const response = await apiFetch(token, "/api/pc-builds");
+  if (apiBase("pc-builder")) {
+    const response = await apiFetch(token, "/api/pc-builds", {}, "pc-builder");
     if (!response.ok) {
       throw new Error(`GET /api/pc-builds failed with status ${response.status}`);
     }
@@ -255,7 +256,7 @@ const devAccounts = (devGlobal.__mmDevAccounts ??= new Map<string, DevAccount>()
 
 function assertDevMock() {
   if (process.env.NODE_ENV === "production") {
-    throw new Error("API_BASE_URL is not configured");
+    throw new Error("The Laravel API is not configured for this feature (API_BASE_URL / API_FEATURES)");
   }
 }
 

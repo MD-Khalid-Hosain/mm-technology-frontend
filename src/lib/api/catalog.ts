@@ -19,7 +19,8 @@ import { SEARCH_SUGGESTION_LIMIT } from "@/lib/site";
  * functions only. They are backed by mock data today; to integrate the
  * Laravel REST API, replace each body with a fetch, e.g.
  *
- *   const res = await fetch(`${process.env.API_BASE_URL}/api/categories`);
+ *   const base = apiBase("catalog"); // src/lib/api/config.ts
+ *   const res = await fetch(`${base}/api/categories`);
  *   return (await res.json()).data as Category[];
  *
  * and keep the signatures. `"use cache"` keeps pages prerenderable with
@@ -56,7 +57,7 @@ export async function getCategoryWithTrail(slug: string): Promise<CategoryWithTr
 }
 
 /** Root paths owned by fixed routes (app/search, …); products cannot use them. */
-const RESERVED_ROOT_SLUGS = ["search", "api", "login", "register", "forgot-password", "account", "pc-builder", "user", "cart", "checkout"];
+const RESERVED_ROOT_SLUGS = ["search", "api", "login", "register", "forgot-password", "account", "pc-builder", "user", "cart", "checkout", "admin"];
 
 export type ResolvedPath =
   | ({ type: "category" } & CategoryWithTrail)

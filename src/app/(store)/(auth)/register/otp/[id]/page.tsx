@@ -6,6 +6,7 @@ import { AuthShell, authOutlineButtonClass } from "@/components/auth/AuthShell";
 import { FormAlert } from "@/components/auth/AuthFields";
 import { OtpForm } from "@/components/auth/OtpForm";
 import { DEV_OTP_CODE, getPendingRegistration } from "@/lib/api/auth";
+import { usesDevMock } from "@/lib/api/config";
 
 export const metadata: Metadata = {
   title: "Verify Your Phone",
@@ -49,8 +50,7 @@ async function OtpPanel({ params }: { params: PageProps<"/register/otp/[id]">["p
     );
   }
 
-  const usingMock = !process.env.API_BASE_URL && process.env.NODE_ENV !== "production";
-  return <OtpForm verification={verification} devCode={usingMock ? DEV_OTP_CODE : undefined} />;
+  return <OtpForm verification={verification} devCode={usesDevMock("auth") ? DEV_OTP_CODE : undefined} />;
 }
 
 /** Same layout as OtpForm, so nothing jumps when it streams in. */

@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
-import { Header } from "@/components/layout/Header";
-import { CategoryNavbar } from "@/components/layout/CategoryNavbar";
-import { Footer } from "@/components/layout/Footer";
-import { FloatingWidgets } from "@/components/layout/FloatingWidgets";
-import { MobileNavShell } from "@/components/layout/MobileNavShell";
-import { getCategoryTree } from "@/lib/api/catalog";
+
+/*
+ * Root layout: document shell, fonts and global styles only.
+ * The storefront chrome lives in (store)/layout.tsx; the admin panel in admin/layout.tsx.
+ */
 
 const inter = Inter({
   variable: "--font-inter",
@@ -30,34 +29,14 @@ export const metadata: Metadata = {
     "MM Technology — trusted retail computer shop in Bangladesh. Laptops, desktops, components, and accessories.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const categories = await getCategoryTree();
-
   return (
     <html lang="en" className={`${inter.variable} ${bengali.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-background text-foreground">
-        <a
-          href="#main"
-          className="sr-only z-[100] rounded bg-navy px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
-        >
-          Skip to content
-        </a>
-        <MobileNavShell categories={categories}>
-          <div className="sticky top-0 z-50 w-full shadow-[0_2px_8px_rgba(0,0,0,0.08)]">
-            <Header />
-            <CategoryNavbar categories={categories} />
-          </div>
-          <main id="main" className="flex-1 pb-14 xl:pb-0">
-            {children}
-          </main>
-          <Footer />
-          <FloatingWidgets />
-        </MobileNavShell>
-      </body>
+      <body className="flex min-h-full flex-col bg-background text-foreground">{children}</body>
     </html>
   );
 }

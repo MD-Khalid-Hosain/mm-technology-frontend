@@ -1,8 +1,8 @@
+import { apiBase } from "@/lib/api/config";
 import { cacheLife } from "next/cache";
 import { builderGroups } from "@/data/pcBuilder";
 import { products } from "@/data/products";
 import { devStore } from "@/lib/api/account";
-import { readDevToken } from "@/lib/api/auth";
 import { getProductsByCategory, listProducts } from "@/lib/api/catalog";
 import { COMPAT_PEERS, compatIssue, compatOf, peerParam, toBuilderProduct } from "@/lib/pc-compat";
 import type { ListingQuery } from "@/types/listing";
@@ -108,9 +108,10 @@ export async function getBuilderListing(
 /** Saves a build to the customer's account. Throws when the API fails. */
 export async function saveCustomerBuild(
   token: string,
+  customerId: string,
   items: { component: BuilderComponentKey; productId: string }[],
 ): Promise<{ id: string }> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("pc-builder");
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/pc-builds`, {
       method: "POST",
@@ -130,14 +131,11 @@ export async function saveCustomerBuild(
     return (await response.json()) as { id: string };
   }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("API_BASE_URL is not configured");
+    throw new Error("The Laravel API is not configured for the PC Builder (API_BASE_URL / API_FEATURES)");
   }
 
   // Development mock: keep the build (with product snapshots) for "Saved PC Builds".
-  const customer = readDevToken(token);
-  if (!customer) {
-    throw new Error("Not signed in");
-  }
+  // Keyed by the signed-in customer, so it also works while "auth" already uses Laravel.
   const saved = items.flatMap((item) => {
     const product = products.find((entry) => entry.id === item.productId);
     const component = findBuilderComponent(item.component);
@@ -151,6 +149,6 @@ export async function saveCustomerBuild(
     total: saved.reduce((sum, item) => sum + item.price, 0),
     items: saved,
   };
-  devStore(customer.id).builds.unshift(build);
+  devStore(customerId).builds.unshift(build);
   return { id: build.id };
 }

@@ -3,7 +3,7 @@
 import { Suspense, useActionState, useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import { LogIn } from "lucide-react";
-import { login } from "@/app/(auth)/actions";
+import { login } from "@/app/(store)/(auth)/actions";
 import { FormAlert, NextField, PasswordField, SubmitButton, TextField } from "@/components/auth/AuthFields";
 import { useSignedInRedirect } from "@/lib/use-signed-in-redirect";
 import type { LoginState } from "@/types/auth";

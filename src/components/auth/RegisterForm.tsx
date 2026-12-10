@@ -2,7 +2,7 @@
 
 import { Suspense, useActionState, useEffect, useId } from "react";
 import { UserPlus } from "lucide-react";
-import { register } from "@/app/(auth)/actions";
+import { register } from "@/app/(store)/(auth)/actions";
 import { FormAlert, NextField, PasswordField, SubmitButton, TextField } from "@/components/auth/AuthFields";
 import { PASSWORD_MIN_LENGTH } from "@/lib/validation";
 import type { RegisterField, RegisterState } from "@/types/auth";

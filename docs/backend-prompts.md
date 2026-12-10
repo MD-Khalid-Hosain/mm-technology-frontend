@@ -1,0 +1,432 @@
+# MM Technology: Laravel backend, step by step
+
+Prompts for building the Laravel REST API that this Next.js frontend already expects.
+Every endpoint, field name and error message below comes from the frontend code
+(`src/lib/api/*.ts`, `src/types/*.ts`), so the backend matches the finished design.
+
+## How to use this file
+
+1. Create the Laravel project next to the frontend, e.g. `C:\laragon\www\mm-technology-backend`
+   (Laragon serves it as `http://mm-technology-backend.test`).
+2. In the backend repo, create `docs/frontend/` and copy into it:
+   - this file;
+   - the frontend folder `src/types/` (the exact JSON shapes);
+   - the frontend folder `src/data/` (sample categories, products, PC parts, promo codes to seed from).
+3. Run the **backend prompts** in order, in your AI assistant inside the backend repo.
+   One prompt = one piece of work = one commit. Don't start the next one until its tests pass.
+4. After a backend step, run its **frontend prompt** (marked "Frontend") in the frontend repo
+   to switch that area from mock data to Laravel.
+
+Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B4 → B5 → B6 → F3 → B7 → F4 → B8 → F5 → B9 → B10 → B11.
+
+---
+
+## Ground rules (every backend prompt refers to these)
+
+- **Stack:** current stable Laravel, PHP 8.3+, MySQL (Laragon), Laravel Sanctum personal access tokens, Pest tests.
+- **Who calls the API:** only the Next.js server (Server Components, Server Actions, Route Handlers).
+  The browser never calls Laravel directly, so there is no CORS or cookie auth. Auth is
+  `Authorization: Bearer <token>`; every request sends `Accept: application/json`.
+- **Request bodies:** snake_case keys, exactly as listed per endpoint.
+- **Response bodies:** keys exactly as listed per endpoint. Objects that mirror a frontend type
+  (`Product`, `Category`, `CartQuote`, `OrderSummary`, `OrderDetail`, `SavedBuild`, …) use the type's
+  **camelCase** keys from `docs/frontend/types/`. A few wrapper keys are snake_case
+  (`reward_points`, `recent_orders`, `payment_url`, `verification.code_length`, …): follow each endpoint.
+  Always use API Resources; never return Eloquent models directly.
+- **IDs are strings** in every response (`"12"`, not `12`). The frontend cart drops non-string ids.
+- **Money** is whole Taka (integer BDT, no decimals). **Dates** are ISO 8601 strings.
+- **Images** are absolute URLs (e.g. `http://mm-technology-backend.test/storage/products/x.webp`).
+- **Errors:**
+  - `401`: not signed in or invalid token.
+  - `404`: not found.
+  - `422`: `{ "message": "...", "errors": { "<request_key>": ["first message shown to the user"] } }`.
+  - `429`: `{ "message": "..." }`.
+  The frontend shows `message` and the first `errors` entry **verbatim**, so write them for customers.
+- **Phone numbers:** stored normalised as `01XXXXXXXXX` (11 digits, `^01[3-9]\d{8}$`); accept
+  `+8801…` / `8801…` / spaces / dashes on input.
+- **Tests:** each step adds Pest feature tests that assert status codes, the exact JSON keys and the
+  error messages listed here.
+
+---
+
+## B0 · Project setup
+
+```text
+You are setting up the Laravel REST API for "MM Technology", a computer shop in Bangladesh.
+A finished Next.js frontend will call this API server-to-server. Read docs/frontend/backend-prompts.md
+(section "Ground rules") and follow it in this and every later step.
+
+Do now:
+1. Configure MySQL (database mm_technology), APP_URL=http://mm-technology-backend.test, timezone Asia/Dhaka.
+2. Install Laravel Sanctum (API tokens only) and Pest. Set the Sanctum token expiration to 30 days.
+3. Make every /api route return JSON errors in the ground-rules format (401/403/404/422/429/500),
+   including validation errors and model-not-found, also when Accept is missing.
+4. Add a `GET /api/health` endpoint returning { "status": "ok" }.
+5. Add a base API Resource convention: ids cast to strings, money as integers, dates as ISO 8601.
+6. Add storage:link and a public disk for product images.
+7. Add Pest tests for /api/health and for the JSON error format of a 404 and a 422.
+Explain the folder structure you chose (Controllers/Api, Http/Requests, Http/Resources, Models,
+Services, Enums) in the README.
+```
+
+## F0 · Frontend: switch each area to Laravel separately ✅ done
+
+`src/lib/api/config.ts`: `apiBase(feature)` returns `API_BASE_URL` only for the features listed in
+`API_FEATURES` (catalog, auth, cart, orders, pc-builder, admin; unset = all, the production default).
+`auth` covers login, registration and My Account together because they share the session token.
+Variables are documented in `.env.example`.
+
+---
+
+## B1 · Catalog database and seed data
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Build the catalogue schema and seed it.
+
+Shapes to support: Category, FeaturedCategory (docs/frontend/types/category.ts) and Product,
+SpecGroup, ProductFaq, ContentSection (docs/frontend/types/product.ts).
+
+Tables (adjust names if you have a better convention, keep the meaning):
+- categories: id, parent_id, slug (unique across ALL categories), name, description (nullable),
+  icon (nullable, one of the CategoryIconName values), is_featured, featured_order, sort_order, is_active.
+  The storefront URL is the slug path from the root, e.g. "components/ssd": store it as `path`
+  and keep it updated when a category or its parent changes.
+- category_content_sections: category_id, heading, paragraphs (json array of strings), sort_order (SEO text).
+- brands: id, name, slug.
+- products: id, slug (unique), name, brand_id, category_id (most specific category), price, original_price,
+  stock_status (in_stock | out_of_stock | pre_order | upcoming), stock_quantity, code, sku, model, warranty,
+  promo_label, highlights (json array of strings), rating_average, rating_count, is_active, timestamps.
+- product_images: product_id, path, sort_order (first image = main `image`, the rest = `gallery`).
+- product_attributes: product_id, key (^[a-z][a-z0-9_]{0,30}$, e.g. processor, memory, storage,
+  graphics, cores, threads, socket, chipset, memory_type, memory_support), value (display text,
+  e.g. "Intel Core i5", "DDR5", "DDR4/DDR5"). These drive the listing filters and PC Builder compatibility.
+- product_spec_groups + product_spec_rows (title; label, value; sort_order).
+- product_description_sections (heading, paragraphs json, sort_order).
+- product_faqs (question, answer, sort_order).
+- product_sections: product_id, section (flash | featured | latest | best-selling), sort_order.
+- settings (key/value): flash_sale_ends_at.
+
+Rules:
+- A product slug must not equal a top-level category slug or a reserved word: search, api, login,
+  register, forgot-password, account, pc-builder, user, cart, checkout, admin (validate on save).
+- Seeders: port the sample data in docs/frontend/data/categories.ts, categoryContent.ts, products.ts
+  and pcParts.ts so the site looks the same after switching. Keep the same slugs; product ids may change.
+Add model tests for path generation and the slug rules.
+```
+
+## B2 · Catalog read API
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Public, read-only catalogue endpoints.
+Use docs/frontend/types/{category,product,listing}.ts for every object shape (camelCase keys).
+
+Product resource (full) = type Product: id, slug, name, brand (brand name), categorySlug, price,
+originalPrice, image, stockStatus, highlights, attributes { key: value }, promoLabel, gallery, code,
+sku, model, warranty, rating { average, count }, specifications [{ title, rows: [{ label, value }] }],
+description [{ heading, paragraphs }], faqs [{ question, answer }]. Omit optional keys that are empty.
+Listing cards use the same resource; you may leave out specifications/description/faqs/gallery there.
+
+Endpoints:
+- GET /api/categories → { data: Category[] } full active tree (id, slug, path, name, children).
+- GET /api/categories/featured → { data: FeaturedCategory[] } (slug, path, name, icon), by featured_order.
+- GET /api/products/sections/{section} → { data: Product[] } for featured | latest | best-selling | flash.
+- GET /api/flash-sale → { endsAt, products: Product[] }.
+- GET /api/resolve?path=monitor/gaming-monitor →
+    { type: "category", category: Category (+ description, seoContent: [{heading, paragraphs}]),
+      trail: Category[] (root → this category), stats: { count, minPrice, maxPrice } }
+  | { type: "product", product: Product }   | 404.
+  A full category path wins; a single segment that is not a category is looked up as a product slug.
+- GET /api/products/{slug} → { data: Product } | 404.
+- GET /api/categories/{slug}/products → ProductListing (see below). Includes products of all descendant categories.
+- GET /api/products/search?q= → { data: Product[] } every word of q must appear in name or brand; max 60.
+- GET /api/products/suggest?q=&limit=10 → { total, data: ProductSuggestion[] }
+  (id, slug, name, image, price, originalPrice, stockStatus); total = all matches.
+- GET /api/products/{slug}/related?limit=8 → { data: Product[] } same category first, then same parent.
+- GET /api/storefront-paths → { data: string[] } every category path and product slug (for prerendering).
+
+ProductListing (category page and PC Builder):
+  query params: q, sort (default | price_asc | price_desc | name_asc), page (1-based), per_page (20 | 40 | 60,
+  default 20), min_price, max_price, and any facet key with comma-separated values, e.g.
+  ?brand=asus,msi&processor=intel-core-i5&availability=in-stock
+  response: { products, total, page, perPage, pageCount, facets, priceBounds: { min, max } }
+  - q: every word must appear in the product name.
+  - page is clamped to 1..pageCount; pageCount is at least 1.
+  - facets: [{ key, label, options: [{ value, label, count }] }] built from the WHOLE category
+    (not the filtered result) so options never disappear while filtering.
+    Facet order: availability, brand, then attribute keys. "availability" always lists all four
+    statuses with labels "In Stock", "Out of Stock", "Pre-Order", "Up Coming" (count may be 0);
+    other facets only show values that exist and are sorted naturally by label.
+    option.value = label lower-cased, every run of non [a-z0-9] characters replaced by "-", trimmed
+    ("Intel Core i5" → "intel-core-i5"). Filters compare against this value.
+    Labels: brand "Brands", processor "Processor Model", graphics "Graphics Chipset", memory "Memory Size",
+    storage "SSD Size", cores "Number of Cores", threads "Number of Threads", socket "Socket",
+    chipset "Chipset", memory_type "Memory Type", memory_support "Memory Support"; others Title Case.
+  - priceBounds: min/max price of the whole category.
+Cache these responses (e.g. 10 minutes) and clear the cache when catalogue data changes.
+Feature tests: resolve (category, product, 404), listing filters/sort/pagination/facet counts, suggest, related.
+```
+
+## F1 · Frontend: catalog from Laravel
+
+```text
+Switch src/lib/api/catalog.ts to the Laravel catalogue API (feature "catalog") described in
+docs/backend-prompts.md step B2, keeping every function signature and the "use cache" + cacheLife
+setup. Map the responses to the existing types, add the Laravel image host to images.remotePatterns
+in next.config.ts, and keep the mock data as the fallback when the feature is off.
+The cart, orders and PC Builder mocks look products up in src/data: make them read products through
+the catalog layer (e.g. a getProductsByIds helper) so they keep working with Laravel product ids.
+Then check home, category, product, search, live search and 404 pages in the browser.
+```
+
+---
+
+## B3 · Customer registration (OTP), login, logout
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Customer auth with Sanctum tokens.
+Customer resource (docs/frontend/types/auth.ts → Customer): { id, name, email, phone }.
+
+Registration happens in two steps: the account is created only after the one-time code is verified.
+- POST /api/auth/register  { name, phone, email, password, password_confirmation }
+  → 202 { verification: { id, phone, email, code_length, expires_in, resend_in } }
+    id = uuid; phone and email MASKED ("017******78", "ra***@example.com");
+    expires_in / resend_in = seconds remaining.
+  → 422 errors keyed name | phone | email | password | password_confirmation, e.g.
+    "An account with this mobile number already exists.", "An account with this email address already exists."
+  Store a pending_registrations row: uuid, name, phone, email, password hash, code hash, expires_at (10 min),
+  resend_available_at (30 s), attempts_left (5). Code: 4 random digits, sent by SMS and email.
+- GET /api/auth/register/{id} → 200 { verification } | 404 (unknown) | 410 (expired or closed).
+- POST /api/auth/register/{id}/verify  { code, device_name }
+  → 201 { token, customer }  (creates the customer, deletes the pending row, issues a token)
+  → 422 { message: "The code is incorrect. 2 attempts left." } (or "This code has expired. Please request a new code.")
+  → 410 / 404 / 429 { message } when it can no longer be completed, e.g.
+    "Too many incorrect attempts. Please start over." (the pending row is closed).
+- POST /api/auth/register/{id}/resend → 200 { verification } (new code, old one stops working)
+  → 429 { message: "Please wait 25s before requesting a new code.", retry_after } | 404 / 410.
+- POST /api/auth/login  { login, password, device_name }   login = email or 01XXXXXXXXX
+  → 200 { token, customer } | 401 { message: "The phone number / email or password is incorrect." }
+  Throttle: 5 attempts per minute per login + IP.
+- GET /api/auth/me (Bearer) → { customer, reward_points, unread_notifications } | 401.
+- POST /api/auth/logout (Bearer) → 204, revokes the current token only.
+
+SMS: make an SmsSender interface with a "log" driver (writes the code to the log) for local work and a
+placeholder driver for a Bangladeshi SMS gateway, chosen by env. Email the code with a simple Mailable.
+Queue both. Feature tests for every path above (wrong code, attempts, expiry, resend wait, login throttle).
+```
+
+## F2 · Frontend: auth from Laravel
+
+```text
+Turn on the "auth" feature (login, registration and My Account) against the Laravel API from
+docs/backend-prompts.md B3/B4.
+Remove nothing; the dev mocks stay for when the features are off. Show the reward points history on
+/user/reward-points from GET /api/account/reward-points. Test register → OTP → profile, login with phone
+and with email, wrong password, profile/address/password forms, logout, and the header account menu.
+```
+
+## B4 · Customer account
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". All endpoints need the customer's Bearer token.
+Types: docs/frontend/types/account.ts (DeliveryAddress, OrderSummary).
+
+- GET /api/account/overview → { customer, reward_points, unread_notifications,
+    address: DeliveryAddress | null, recent_orders: OrderSummary[] (latest 5) }
+  DeliveryAddress = { name, phone, district, area, address }.
+  OrderSummary = { id, number, placedAt, total, paymentStatus (unpaid|partial|paid|refunded),
+                   status (pending|processing|shipped|delivered|cancelled) }.
+- GET /api/account/orders → { data: OrderSummary[] } newest first.
+- PUT /api/account/profile { name, email } → { customer } | 422 (email unique: "An account with this
+  email address already exists."). The phone number cannot be changed here.
+- PUT /api/account/address { name, phone, district, area, address } → { address } | 422.
+  One default delivery address per customer (customer_addresses table, ready for more later).
+- PUT /api/account/password { current_password, password, password_confirmation } → 204 | 422
+  ("Your current password is incorrect.", min 8 characters). Revoke the customer's other tokens.
+- GET /api/account/reward-points → { balance, data: [{ id, points (+ earned / − spent), reason, createdAt }] }
+  Reward points live in a reward_point_transactions ledger; the balance is its sum.
+Feature tests for each endpoint, including 401 without a token and another customer's data never leaking.
+```
+
+## B5 · Checkout settings, promo codes, cart quote
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". The browser only sends product ids and
+quantities: the server decides every price, discount and fee. Type: docs/frontend/types/cart.ts.
+
+Tables: promo_codes (code unique upper-case, label, type fixed|percent, amount, percent, max_discount,
+min_subtotal, starts_at, ends_at, usage_limit, per_customer_limit, is_active), shipping_methods
+(id slug, label, fee, eta, sort_order, is_active), payment_methods (id slug, label, description,
+sort_order, is_active). Seed from docs/frontend/data/checkout.ts (MMTECH500, SAVE5, inside-dhaka 80,
+outside-dhaka 150, pickup 0, cod, online). Setting: reward point value = 1 Taka per point.
+
+- GET /api/checkout/options → { shipping_methods: [{ id, label, fee, eta }], payment_methods: [{ id, label, description }] }
+- POST /api/cart/quote (Bearer optional)
+  { items: [{ product_id, quantity }], promo_code, reward_points, shipping_method }
+  → CartQuote with camelCase keys exactly as the TS type:
+  { lines: [{ productId, slug, name, image, price, originalPrice, quantity, lineTotal, stockStatus,
+              available, maxQuantity }],
+    itemCount, subtotal, savings, promo: { code, label, discount } | null, promoError?,
+    reward: { points, discount } | null, rewardError?, availablePoints (null for guests),
+    shipping (null when no method chosen or no orderable lines), total, hasUnavailable }
+  Rules (match the frontend mock in src/lib/api/cart.ts):
+  - Merge duplicate ids, max 50 lines, quantity 1..10 (and not above stock for in_stock items).
+  - Unknown/inactive products are left out of lines and make hasUnavailable true.
+  - available = stockStatus is in_stock or pre_order. Only available lines count toward itemCount,
+    subtotal and savings. savings = Σ (originalPrice − price) × quantity.
+  - Promo: code is trimmed and upper-cased. Unknown/inactive → promoError "This promo code is not valid.";
+    below min_subtotal → "Add ৳1,200 more to use SAVE5." (Taka sign, thousands commas);
+    expired or used up → "This promo code has expired."; fixed = amount, percent = round(subtotal × % / 100)
+    capped at max_discount; never more than the subtotal.
+  - Reward points: guest asking for points → rewardError "Log in to use your reward points.";
+    more than the balance → "You have 120 reward points." (singular "point" for 1);
+    discount = min(points × value, subtotal − promo discount); points used = ceil(discount / value).
+  - total = max(0, subtotal − promo − reward) + shipping.
+Feature tests for every rule and message above, guest and signed-in.
+```
+
+## B6 · Orders
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Uses the quote logic from B5 (extract it into a
+CartPricing service and call it from both endpoints). Types: OrderDetail in docs/frontend/types/account.ts.
+
+- POST /api/orders (Bearer) { items, promo_code, reward_points, shipping_method, payment_method,
+    address: { name, phone, district, area, address }, note, save_address }
+  → 201 { order: { number }, payment_url? }   payment_url only for online payment (added in B8).
+  → 422 { message, errors } e.g. "Your cart is empty.", "Some products in your cart are no longer
+    available. Please review your cart.", or the promo/reward error from the quote.
+  In one DB transaction: re-price with CartPricing, lock and decrement stock, store the order with
+  price/name/image snapshots per line, record promo usage, write a negative reward-point transaction,
+  save the address when save_address is true. Order number "MM-" + 6 digits, starting at MM-100101.
+  New orders: status pending, paymentStatus unpaid.
+- GET /api/orders/{number} (Bearer, own orders only, else 404) → OrderDetail:
+  { id, number, placedAt, total, paymentStatus, status, lines: [{ productId, slug, name, image, price,
+    quantity, lineTotal }], subtotal, discount (promo + reward), shipping, shippingMethod (label),
+    paymentMethod (label), address, note? }
+Send an order confirmation SMS and email (queued). Feature tests: success, stock race (two orders for
+the last unit), promo limit, reward balance, ownership, totals equal the quote.
+```
+
+## F3 · Frontend: cart, checkout and orders from Laravel
+
+```text
+Turn on the "cart" and "orders" features against Laravel (docs/backend-prompts.md B5/B6). Load shipping
+and payment methods from GET /api/checkout/options instead of src/data/checkout.ts (cache them), and
+remove the mock promo rules from the client bundle. Test the mini cart, cart page (promo valid/invalid,
+reward points), checkout validation, placing an order, the success page and order history.
+```
+
+---
+
+## B7 · PC Builder
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Types: docs/frontend/types/pc-builder.ts.
+
+- GET /api/pc-builder/components → { data: BuilderGroup[] } groups "Core Components",
+  "Peripherals & Others", "Accessories" with components { key, label, icon, required?, dependsOn?,
+  categorySlugs } seeded from docs/frontend/data/pcBuilder.ts (keys: processor, motherboard, ram,
+  storage, graphics-card, power-supply, cpu-cooler, casing, monitor, case-fan, ups, software, mouse,
+  keyboard, headphone). Store them in tables so admins can change them later.
+- GET /api/pc-builder/components/{key}/products?with_processor=&with_motherboard=&with_ram=&{listing params}
+  → ProductListing (same as B2) + compatibleWith (string, e.g. "Intel Core i5-13400 (LGA1700)").
+  Products come from the component's categories (and their descendants); available products first.
+  Compatibility uses product attributes socket, memory_type, memory_support ("DDR4/DDR5"):
+    processor ↔ motherboard: same socket;
+    ram: memory_type equals the motherboard's memory_type and is in the processor's memory_support;
+    motherboard: same socket as the processor and same memory_type as the chosen RAM.
+  Peers: processor checks motherboard; motherboard checks processor and ram; ram checks processor and motherboard.
+  Unknown with_* ids are ignored. 404 for an unknown component key.
+- POST /api/pc-builds (Bearer) { items: [{ component, product_id }] } → 201 { id }
+- GET /api/pc-builds (Bearer) → { data: SavedBuild[] } = [{ id, createdAt, total,
+    items: [{ component (label, e.g. "Processor"), productId, name, price }] }] newest first.
+  Store name and price snapshots so old builds still show what was chosen.
+Feature tests for the compatibility filters and saved builds.
+```
+
+## F4 · Frontend: PC Builder from Laravel
+
+```text
+Turn on the "pc-builder" feature (docs/backend-prompts.md B7). Test choosing each component with
+compatibility filtering, saving a build and the Saved PC Builds page.
+```
+
+---
+
+## B8 · Online payment
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Add online payment for payment_method "online"
+with SSLCommerz (bKash, Nagad, Rocket, cards) behind a PaymentGateway interface so another gateway can
+be added later. Use sandbox credentials from env.
+- POST /api/orders returns payment_url (the gateway checkout page) for online orders.
+- Success / fail / cancel callbacks and the IPN validate the transaction with the gateway, are idempotent,
+  update paymentStatus (paid / unpaid) and store every gateway response in a payments table.
+- After payment, redirect the customer to FRONTEND_URL/checkout/success/{number}?payment=success|failed|cancelled.
+- Unpaid online orders are cancelled after 30 minutes by a scheduled job, which returns stock and reward points.
+Feature tests with a faked gateway.
+```
+
+## F5 · Frontend: payment result
+
+```text
+On /checkout/success/[number], read ?payment=success|failed|cancelled and show the right message.
+For failed or cancelled, offer "Try payment again" (Laravel endpoint returning a new payment_url) and
+"Pay with Cash on Delivery" if the backend allows switching.
+```
+
+---
+
+## B9 · Admin authentication and roles
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Staff are a separate `admins` table and model
+(not customers), using Sanctum tokens with the ability "admin". Customer tokens must never pass admin
+routes. Roles and permissions with spatie/laravel-permission: super_admin, manager, staff.
+Admin resource (docs/frontend/types/admin.ts): { id, name, email, role } (role = first role name).
+
+- POST /api/admin/auth/login { email, password, device_name }
+  → 200 { token, admin } | 401 { message: "The email or password is incorrect." }
+  → 429 { message: "Too many login attempts. Please wait a few minutes and try again." } (5 per minute per email + IP)
+- GET /api/admin/auth/me (Bearer) → { admin } | 401 | 403 (inactive staff)
+- POST /api/admin/auth/logout (Bearer) → 204
+Log every admin login (success and failure: email, IP, user agent, time).
+Seeder: one super admin from env (ADMIN_EMAIL, ADMIN_PASSWORD). Feature tests for all of the above.
+```
+
+## B10 · Admin management API
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Admin endpoints under /api/admin, all requiring
+an admin token and a permission per action. Build them one module at a time, each with tests:
+1. Categories: tree CRUD, reorder, featured flag, SEO content sections.
+2. Products: CRUD with images upload (convert to webp), attributes, specs, description, FAQs,
+   home sections, stock; list with search, filters and pagination ({ data, meta: { total, page, perPage, pageCount } }).
+3. Orders: list/filter, detail, change status (pending → processing → shipped → delivered, or cancelled
+   with stock and points returned), payment status, internal notes; customer SMS on status change.
+4. Customers: list, detail with orders, block/unblock.
+5. Promo codes, shipping methods, payment methods, flash sale end time.
+6. Staff and roles (super_admin only).
+7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
+Whenever catalogue data changes, call the frontend revalidation webhook
+(POST FRONTEND_URL/api/revalidate with a shared secret and the changed tags) from a queued job.
+```
+
+## B11 · Production hardening
+
+```text
+Review the whole API for production: rate limits on public endpoints, queued mail/SMS with retries,
+caching of catalogue endpoints, N+1 queries (add eager loading and indexes), database backups,
+error logging, .env.example complete, HTTPS only, a deployment checklist in the README, and
+`php artisan test` green. List anything the frontend still uses mock data for.
+```
+
+---
+
+## Still to design in the frontend (not in these prompts)
+
+These are linked or planned but not designed yet, so their backend steps are not included:
+forgot / reset password (the login page links to /forgot-password, which has no page), notifications and
+service requests (empty placeholder pages today), an order detail page in the account, product reviews,
+wishlist and compare sync to the account, and all admin management screens. Design each one first,
+then write its backend prompt in the same style.

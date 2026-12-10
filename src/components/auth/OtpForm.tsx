@@ -3,7 +3,7 @@
 import { Suspense, useActionState, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
-import { resendOtp, verifyOtp } from "@/app/(auth)/actions";
+import { resendOtp, verifyOtp } from "@/app/(store)/(auth)/actions";
 import { FormAlert, NextField, SubmitButton } from "@/components/auth/AuthFields";
 import { authOutlineButtonClass } from "@/components/auth/AuthShell";
 import { useSignedInRedirect } from "@/lib/use-signed-in-redirect";

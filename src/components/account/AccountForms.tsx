@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import { CheckCircle2, KeyRound, Save } from "lucide-react";
-import { saveDeliveryAddress, saveProfile, updatePassword } from "@/app/user/actions";
+import { saveDeliveryAddress, saveProfile, updatePassword } from "@/app/(store)/user/actions";
 import { FormAlert, PasswordField, SubmitButton, TextField } from "@/components/auth/AuthFields";
 import { PASSWORD_MIN_LENGTH } from "@/lib/validation";
 import type { Customer } from "@/types/auth";

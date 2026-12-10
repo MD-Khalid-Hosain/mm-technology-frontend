@@ -4,7 +4,7 @@ import { useActionState, useEffect, useId, useState, type ReactNode } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Banknote, CreditCard, Loader2, Lock, MapPin, NotebookPen, ShoppingBag, Truck } from "lucide-react";
-import { placeOrderAction } from "@/app/checkout/actions";
+import { placeOrderAction } from "@/app/(store)/checkout/actions";
 import { FormAlert, TextField } from "@/components/auth/AuthFields";
 import { CartTotals } from "@/components/cart/CartTotals";
 import { useIsClient } from "@/components/cart/CartView";

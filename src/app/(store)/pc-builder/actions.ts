@@ -30,7 +30,7 @@ export async function saveBuild(
   }
 
   try {
-    await saveCustomerBuild(token, items);
+    await saveCustomerBuild(token, session.customer.id, items);
     return { status: "saved", message: "Your build has been saved to your account." };
   } catch (error) {
     console.error(error);

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, LogOut, User } from "lucide-react";
-import { logout } from "@/app/user/actions";
+import { logout } from "@/app/(store)/user/actions";
 import { accountNav, initials } from "@/lib/account-nav";
 
 /** Header pill without its all-caps styling: names read better as typed ("MD Khalid Hosain"). */

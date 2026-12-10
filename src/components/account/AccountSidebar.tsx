@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { logout } from "@/app/user/actions";
+import { logout } from "@/app/(store)/user/actions";
 import { accountNav, isAccountNavActive } from "@/lib/account-nav";
 
 /** Account navigation: sidebar card from lg, scrollable tab strip below. */

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { apiBase } from "@/lib/api/config";
 import type { Customer, PendingRegistration, RegisterField } from "@/types/auth";
 
 /** httpOnly cookie holding the Laravel (Sanctum) access token. */
@@ -20,7 +21,7 @@ const INVALID_CODE = "The code is incorrect. Please check it and try again.";
 const REGISTRATION_CLOSED = "This verification has expired. Please start your registration again.";
 
 /**
- * Development-only session token (no API_BASE_URL): carries the customer so
+ * Development-only session token (feature "auth" off): carries the customer so
  * the mock account pages survive dev-server restarts. Never issued in production.
  */
 export function issueDevToken(customer: Customer): string {
@@ -43,7 +44,7 @@ export function readDevToken(token: string): Customer | null {
 export const DEMO_PASSWORD = "demo1234";
 
 /**
- * Development-only demo account, used while API_BASE_URL is not set so the
+ * Development-only demo account, used while feature "auth" is off so the
  * login flow can be tried end to end. Never used in production builds.
  */
 const DEMO_CUSTOMER = {
@@ -61,7 +62,7 @@ const DEMO_CUSTOMER = {
  *   401 / 422 → { message }
  */
 export async function loginCustomer(credentials: { login: string; password: string }): Promise<LoginResult> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("auth");
 
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/auth/login`, {
@@ -123,7 +124,7 @@ export async function registerCustomer(input: {
   email: string;
   password: string;
 }): Promise<RegisterResult> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("auth");
 
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/auth/register`, {
@@ -193,7 +194,7 @@ export async function registerCustomer(input: {
  *   200 → { verification }   404 / 410 → closed
  */
 export async function getPendingRegistration(id: string): Promise<PendingRegistration | null> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("auth");
 
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/auth/register/${encodeURIComponent(id)}`, {
@@ -231,7 +232,7 @@ export async function getPendingRegistration(id: string): Promise<PendingRegistr
  *   404 / 410 / 429 → { message }   (expired, unknown, or too many attempts: start over)
  */
 export async function verifyRegistration(id: string, code: string): Promise<VerifyResult> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("auth");
 
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/auth/register/${encodeURIComponent(id)}/verify`, {
@@ -292,7 +293,7 @@ export async function verifyRegistration(id: string, code: string): Promise<Veri
  *   429 → { message, retry_after }   404 / 410 → closed
  */
 export async function resendRegistrationCode(id: string): Promise<ResendResult> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("auth");
 
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/auth/register/${encodeURIComponent(id)}/resend`, {
@@ -358,7 +359,7 @@ function fromApiVerification(data: ApiVerification): PendingRegistration {
   };
 }
 
-/* ---------- Development mock (no API_BASE_URL) ---------- */
+/* ---------- Development mock (feature "auth" off) ---------- */
 
 /** Every mock registration accepts this code; it is also logged to the dev server console. */
 export const DEV_OTP_CODE = "1234";

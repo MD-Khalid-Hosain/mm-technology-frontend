@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/api/config";
 import { promoRules, paymentMethods, shippingMethods } from "@/data/checkout";
 import { products } from "@/data/products";
 import { devStore } from "@/lib/api/account";
@@ -11,7 +12,7 @@ import type { CartItemInput, CartLine, CartQuote, CartQuoteRequest } from "@/typ
  * decided here (the browser only sends product ids and quantities).
  * Laravel equivalents:
  *   POST /api/cart/quote   { items: [{ product_id, quantity }], promo_code, reward_points, shipping_method }
- *                          → CartQuote (same shape, snake_case)   (Bearer token optional: reward points)
+ *                          → CartQuote (same shape and camelCase keys as the TS type)   (Bearer token optional: reward points)
  *   POST /api/orders       { items, promo_code, reward_points, shipping_method, payment_method,
  *                            address, note, save_address }   (Bearer token)
  *                          → { order: { number }, payment_url? }   | 422 { message, errors }
@@ -38,7 +39,7 @@ export function sanitizeItems(items: unknown): CartItemInput[] {
 }
 
 export async function getCartQuote(request: CartQuoteRequest, session: AccountSession | null, token?: string): Promise<CartQuote> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("cart");
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/cart/quote`, {
       method: "POST",
@@ -159,7 +160,7 @@ export type PlaceOrderResult =
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export async function placeOrder(token: string, session: AccountSession, input: PlaceOrderInput): Promise<PlaceOrderResult> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("orders");
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/orders`, {
       method: "POST",
@@ -191,7 +192,7 @@ export async function placeOrder(token: string, session: AccountSession, input: 
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new Error("API_BASE_URL is not configured");
+    throw new Error("The Laravel API is not configured for orders (API_BASE_URL / API_FEATURES)");
   }
 
   // Development mock: re-price on the server, then record the order on the account.
@@ -253,7 +254,7 @@ export async function placeOrder(token: string, session: AccountSession, input: 
 }
 
 export async function getOrderDetail(token: string, session: AccountSession, number: string): Promise<OrderDetail | null> {
-  const baseUrl = process.env.API_BASE_URL;
+  const baseUrl = apiBase("orders");
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/orders/${encodeURIComponent(number)}`, {
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
