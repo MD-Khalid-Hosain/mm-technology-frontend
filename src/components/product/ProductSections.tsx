@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Star } from "lucide-react";
-import type { ContentSection, ProductRating, SpecGroup } from "@/types/product";
+import type { ProductRating, SpecGroup } from "@/types/product";
 
 /** Titled block inside the product details card; `id` is the tab target. */
 export function DetailSection({
@@ -67,23 +67,6 @@ export function SpecificationTable({ groups }: { groups: SpecGroup[] }) {
           </tbody>
         ))}
       </table>
-    </div>
-  );
-}
-
-export function DescriptionContent({ sections }: { sections: ContentSection[] }) {
-  return (
-    <div className="space-y-4 text-sm leading-7 text-foreground/85">
-      {sections.map((section) => (
-        <div key={section.heading}>
-          <h3 className="mb-1.5 text-base font-semibold text-foreground">{section.heading}</h3>
-          {section.paragraphs.map((paragraph) => (
-            <p key={paragraph.slice(0, 40)} className="mb-3 last:mb-0">
-              {paragraph}
-            </p>
-          ))}
-        </div>
-      ))}
     </div>
   );
 }

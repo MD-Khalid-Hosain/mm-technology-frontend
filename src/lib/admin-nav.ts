@@ -43,7 +43,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   {
     title: "Catalog",
     items: [
-      { label: "Products", href: "/admin/products", icon: Package, soon: true },
+      { label: "Products", href: "/admin/products", icon: Package },
       { label: "Categories", href: "/admin/categories", icon: FolderTree, soon: true },
       { label: "Brands", href: "/admin/brands", icon: Tag, soon: true },
     ],

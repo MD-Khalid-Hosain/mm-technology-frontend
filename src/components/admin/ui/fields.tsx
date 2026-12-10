@@ -14,7 +14,7 @@ import { cx } from "./cx";
  */
 
 export const controlClass =
-  "w-full rounded-md border bg-white text-sm text-foreground outline-none transition-shadow placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:bg-background disabled:text-muted";
+  "w-full rounded-md border bg-white text-sm text-foreground outline-none transition-shadow placeholder:text-muted/65 focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:bg-background disabled:text-muted";
 
 type FieldMeta = {
   id: string;

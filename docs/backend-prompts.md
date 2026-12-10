@@ -42,6 +42,9 @@ Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B4 → B5 → B6 → F3 
   - `422`: `{ "message": "...", "errors": { "<request_key>": ["first message shown to the user"] } }`.
   - `429`: `{ "message": "..." }`.
   The frontend shows `message` and the first `errors` entry **verbatim**, so write them for customers.
+- **Rich text** (product `description`, `seoContent`): HTML from the admin editor. Clean it on save with
+  HTMLPurifier (`mews/purifier`) allowing only: p, br, h2, h3, h4, strong, em, u, s, ul, ol, li, blockquote,
+  hr, and a[href] with http, https, mailto or tel links or a path starting with "/". Store and return it as a string.
 - **Phone numbers:** stored normalised as `01XXXXXXXXX` (11 digits, `^01[3-9]\d{8}$`); accept
   `+8801…` / `8801…` / spaces / dashes on input.
 - **Tests:** each step adds Pest feature tests that assert status codes, the exact JSON keys and the
@@ -101,7 +104,10 @@ Tables (adjust names if you have a better convention, keep the meaning):
   graphics, cores, threads, socket, chipset, memory_type, memory_support), value (display text,
   e.g. "Intel Core i5", "DDR5", "DDR4/DDR5"). These drive the listing filters and PC Builder compatibility.
 - product_spec_groups + product_spec_rows (title; label, value; sort_order).
-- product_description_sections (heading, paragraphs json, sort_order).
+- products also has description (longtext, rich text HTML, nullable) and seo_content (longtext, rich text HTML,
+  nullable): see "Rich text" in the ground rules. (Replaces the earlier product_description_sections table.)
+- products also has meta_title (varchar 120, nullable) and meta_description (varchar 320, nullable): plain text
+  for search results; may contain the same placeholders as seo_content.
 - product_faqs (question, answer, sort_order).
 - product_sections: product_id, section (flash | featured | latest | best-selling), sort_order.
 - settings (key/value): flash_sale_ends_at.
@@ -123,7 +129,10 @@ Use docs/frontend/types/{category,product,listing}.ts for every object shape (ca
 Product resource (full) = type Product: id, slug, name, brand (brand name), categorySlug, price,
 originalPrice, image, stockStatus, highlights, attributes { key: value }, promoLabel, gallery, code,
 sku, model, warranty, rating { average, count }, specifications [{ title, rows: [{ label, value }] }],
-description [{ heading, paragraphs }], faqs [{ question, answer }]. Omit optional keys that are empty.
+description (rich text HTML string), faqs [{ question, answer }], seoContent (rich text HTML string; may contain
+the placeholders {name} {brand} {price} {regular_price} {warranty} {stock} {year}, which the frontend fills in:
+return them unchanged), metaTitle and metaDescription (plain text, placeholders unchanged; used for the page
+<title> and meta description). Omit optional keys that are empty.
 Listing cards use the same resource; you may leave out specifications/description/faqs/gallery there.
 
 Endpoints:
@@ -400,8 +409,7 @@ Seeder: one super admin from env (ADMIN_EMAIL, ADMIN_PASSWORD). Feature tests fo
 Follow docs/frontend/backend-prompts.md "Ground rules". Admin endpoints under /api/admin, all requiring
 an admin token and a permission per action. Build them one module at a time, each with tests:
 1. Categories: tree CRUD, reorder, featured flag, SEO content sections.
-2. Products: CRUD with images upload (convert to webp), attributes, specs, description, FAQs,
-   home sections, stock; list with search, filters and pagination ({ data, meta: { total, page, perPage, pageCount } }).
+2. Products: build exactly the contract in "B10.2 · Admin products API" below (the admin screens use it).
 3. Orders: list/filter, detail, change status (pending → processing → shipped → delivered, or cancelled
    with stock and points returned), payment status, internal notes; customer SMS on status change.
 4. Customers: list, detail with orders, block/unblock.
@@ -410,6 +418,71 @@ an admin token and a permission per action. Build them one module at a time, eac
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
 Whenever catalogue data changes, call the frontend revalidation webhook
 (POST FRONTEND_URL/api/revalidate with a shared secret and the changed tags) from a queued job.
+```
+
+## B10.2 · Admin products API
+
+The admin Products screens (A1) are built against this contract. The frontend code is
+`src/lib/api/admin-products.ts`; shapes are in `docs/frontend/types/admin-product.ts`.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Admin products API for the A1 screens.
+Shapes: AdminProductListItem, AdminProduct, AdminBrandOption, SpecTemplate in
+docs/frontend/types/admin-product.ts (camelCase response keys). All routes need an admin token
+(B9) and a products permission. Specifications stay in product_spec_groups + product_spec_rows (B1).
+
+New table spec_templates: id, name, category_slugs (json array), groups (json:
+[{ title, labels: string[] }]), sort_order. Seed it from docs/frontend/data/specTemplates.ts.
+
+- GET /api/admin/products?q=&category_id=&brand_id=&stock_status=&status=published|draft
+      &sort=name|-name|price|-price|updated|-updated&page=&per_page=10|20|50|100
+  → { data: AdminProductListItem[], meta: { total, page, perPage, pageCount } }
+  q: every word must appear in name, sku or code. category_id includes all sub-categories.
+  Default sort -updated (updated_at desc). image = first image URL or null.
+  categoryName = parent name + " › " + category name (just the name for a top-level category),
+  e.g. "Headphone › Redragon". stockQuantity null when not tracked.
+- GET /api/admin/products/{id} → { data: AdminProduct } | 404. images: [{ id, url }] in sort order,
+  sections: home sections the product is in, attributes: { key: value }, inactive products included.
+  description, seoContent, metaTitle, metaDescription: "" when empty (never null), placeholders unchanged.
+- POST /api/admin/products (multipart/form-data) → 201 { data: AdminProduct } | 422
+- POST /api/admin/products/{id} (multipart, _method=PUT) → 200 { data: AdminProduct } | 404 | 422
+  Fields: name (required, max 200), slug (required, ^[a-z0-9]+(?:-[a-z0-9]+)*$, unique, not a
+  top-level category slug or a reserved word from B1), brand_id, category_id (required, must exist),
+  price (integer ≥ 1), original_price (integer ≥ price), stock_status (in_stock | out_of_stock |
+  pre_order | upcoming), stock_quantity (empty = null, else integer ≥ 0), code (max 40), sku (max 60,
+  unique when present), model (max 120), warranty (max 60), promo_label (max 80), is_active (1|0),
+  description (rich text HTML, may be empty, max 60000 characters), seo_content (rich text HTML with
+  placeholders, may be empty, max 20000 characters), both cleaned as in "Rich text" above,
+  meta_title (plain text, may be empty, max 120, no < or >), meta_description (plain text, may be empty,
+  max 320, no < or >; collapse whitespace to single spaces),
+  and these as JSON strings:
+    sections        ["featured","latest","best-selling","flash"] subset
+    highlights      string[] (max 12, each max 200; empty strings dropped)
+    attributes      [{ key, value }] key ^[a-z][a-z0-9_]{0,30}$, value max 60, keys unique
+    specifications  [{ title, rows: [{ label, value }] }] label max 80, value max 500
+    faqs            [{ question, answer }]
+    image_order     [{ "existing": "<image id>" } | { "new": <index into new_images[]> }]
+  new_images[]: jpg/png/webp, max 2 MB each, at most 8 images in total after image_order.
+  Images not listed in image_order are deleted (files too). Store uploads as webp.
+  A published product (is_active=1) needs at least one image.
+  Replace the product's attributes, spec groups/rows, description sections, FAQs and section
+  memberships with what was sent, in the order sent, inside one transaction.
+  422 messages, shown verbatim beside the field (use these wordings):
+    slug taken → "Another product already uses this URL."
+    slug reserved → "This URL is reserved for a store page. Choose another."
+    sku taken → "Another product already uses this SKU."
+    no image while published → "Add at least one image before publishing, or save as a draft."
+  Nested errors may use dotted keys (specifications.0.rows.1.value); the frontend shows them on the
+  section named before the first dot.
+- POST /api/admin/products/bulk JSON { action: delete | publish | unpublish | stock, ids: string[]
+  (max 200), stock_status? (required for stock) } → { updated: number }.
+  Deleting keeps order history intact (order lines store their own name, price and image).
+- GET /api/admin/brands?all=1 → { data: [{ id, name }] } sorted by name.
+- GET /api/admin/categories → { data: Category[] } full tree including inactive categories.
+- GET /api/admin/spec-templates → { data: SpecTemplate[] } (id as string, categorySlugs, groups).
+After every create, update or bulk change, queue the revalidation webhook with the tag "catalog".
+Feature tests: list filters/sort/pagination, create with images and specs, update with reordered
+and removed images, every 422 message above, bulk actions, permission checks.
 ```
 
 ## B11 · Production hardening
@@ -428,5 +501,5 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 These are linked or planned but not designed yet, so their backend steps are not included:
 forgot / reset password (the login page links to /forgot-password, which has no page), notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
-wishlist and compare sync to the account, and all admin management screens. Design each one first,
+wishlist and compare sync to the account, and the admin screens after Products (A2–A8). Design each one first,
 then write its backend prompt in the same style.

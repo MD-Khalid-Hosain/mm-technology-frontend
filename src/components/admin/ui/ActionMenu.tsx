@@ -11,6 +11,8 @@ export type ActionMenuItem = {
   icon?: LucideIcon;
   /** Link target; otherwise `onSelect` runs. */
   href?: string;
+  /** Open `href` in a new tab (e.g. the store page). */
+  external?: boolean;
   onSelect?: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -134,7 +136,15 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
               </>
             );
             return item.href && !item.disabled ? (
-              <Link key={item.label} href={item.href} role="menuitem" tabIndex={-1} onClick={() => close()} className={itemClass(item)}>
+              <Link
+                key={item.label}
+                href={item.href}
+                role="menuitem"
+                tabIndex={-1}
+                target={item.external ? "_blank" : undefined}
+                onClick={() => close()}
+                className={itemClass(item)}
+              >
                 {content}
               </Link>
             ) : (

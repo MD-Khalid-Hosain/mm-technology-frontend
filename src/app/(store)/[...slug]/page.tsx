@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { CategoryPageSkeleton, CategoryPageView } from "@/components/category/CategoryPageView";
 import { ProductDetail } from "@/components/product/ProductDetail";
-import { getAllStorefrontPaths, resolvePath } from "@/lib/api/catalog";
+import { getAllStorefrontPaths, getCatalogYear, resolvePath } from "@/lib/api/catalog";
 import { categoryHref, productHref } from "@/lib/catalog";
+import { defaultMetaDescription, fillSeoText } from "@/lib/product-seo";
 
 /*
  * Root-level storefront URLs:
@@ -27,9 +28,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Page not found" };
   }
   if (resolved.type === "product") {
+    const { product } = resolved;
+    // Admin meta text may use the same placeholders as the SEO block ({price}, {year}, …).
+    const values = { ...product, year: await getCatalogYear() };
+    const title = fillSeoText(product.metaTitle ?? "", values) || product.name;
+    const description = fillSeoText(product.metaDescription ?? "", values) || defaultMetaDescription(values);
     return {
-      title: resolved.product.name,
-      alternates: { canonical: productHref(resolved.product.slug) },
+      title,
+      description,
+      alternates: { canonical: productHref(product.slug) },
+      openGraph: { title, description },
     };
   }
   return {

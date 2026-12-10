@@ -1,5 +1,6 @@
 import type { Product, ProductSection, StockStatus } from "@/types/product";
 import { pcParts } from "@/data/pcParts";
+import { escapeHtml } from "@/lib/product-seo";
 
 /* Mock products. Replace with the Laravel API via `@/lib/api/catalog`. */
 const featuredProducts: Product[] = [
@@ -58,15 +59,10 @@ const featuredProducts: Product[] = [
         rows: [{ label: "Warranty", value: "2 Years" }],
       },
     ],
-    description: [
-      {
-        heading: "ASUS Vivobook 15 X1504VA for everyday work and study",
-        paragraphs: [
-          "The ASUS Vivobook 15 pairs a 13th Gen Intel Core i5 processor with fast NVMe storage, so it boots quickly and stays responsive for office work, online classes, browsing and media.",
-          "Its 15.6 inch Full HD display gives you room for side-by-side documents, and Windows 11 Home comes pre-installed so it is ready to use out of the box.",
-        ],
-      },
-    ],
+    description:
+      "<h3>ASUS Vivobook 15 X1504VA for everyday work and study</h3>" +
+      "<p>The ASUS Vivobook 15 pairs a 13th Gen Intel Core i5 processor with fast NVMe storage, so it boots quickly and stays responsive for office work, online classes, browsing and media.</p>" +
+      "<p>Its 15.6 inch Full HD display gives you room for side-by-side documents, and Windows 11 Home comes pre-installed so it is ready to use out of the box.</p>",
     faqs: [
       {
         question: "Can I upgrade the RAM on the ASUS Vivobook 15 X1504VA?",
@@ -86,6 +82,14 @@ const featuredProducts: Product[] = [
     categorySlug: "router",
     price: 8990,
     originalPrice: 11500,
+    // Search listing title; placeholders work here too (description left to the default).
+    metaTitle: "TP-Link Archer AX73 Wi-Fi 6 Router Price in Bangladesh {year}",
+    // Custom "Price in Bangladesh" text; {placeholders} are filled in on the product page.
+    seoContent:
+      "<h2>TP-Link Archer AX73 Price in Bangladesh {year}</h2>" +
+      "<p>The <strong>{name}</strong> costs <strong>{price}</strong> at MM Technology (regular price {regular_price}). It is currently {stock}.</p>" +
+      "<ul><li>Wi-Fi 6 with speeds up to 5400 Mbps</li><li>Covers a 3–4 bedroom flat</li><li>Free delivery inside Dhaka</li></ul>" +
+      '<p>Need help choosing? Compare more <a href="/networking/router">routers</a>.</p>',
     image: "/images/placeholder-router.svg",
     stockStatus: "in_stock",
     highlights: ["AX5400 Dual-Band Wi-Fi 6", "6 High-Gain Antennas", "Gigabit WAN / LAN Ports"],
@@ -254,15 +258,10 @@ const gamingDesktops: Product[] = Array.from({ length: 24 }, (_, i): Product => 
         rows: [{ label: "Warranty", value: "3 Years\nComponent warranty follows each manufacturer's policy" }],
       },
     ],
-    description: [
-      {
-        heading: name,
-        paragraphs: [
-          `This build combines the ${platform.cpuFull} with an ${gpu.full} graphics card, ${memory.size} of ${platform.ram} memory and a ${storage.size} NVMe SSD on the ${platform.board} motherboard.`,
-          "Every MM Technology gaming PC is assembled, cable-managed and stress-tested by our technicians before delivery, so it is ready to play as soon as you plug it in.",
-        ],
-      },
-    ],
+    description:
+      `<h3>${escapeHtml(name)}</h3>` +
+      `<p>This build combines the ${escapeHtml(platform.cpuFull)} with an ${escapeHtml(gpu.full)} graphics card, ${memory.size} of ${platform.ram} memory and a ${storage.size} NVMe SSD on the ${escapeHtml(platform.board)} motherboard.</p>` +
+      "<p>Every MM Technology gaming PC is assembled, cable-managed and stress-tested by our technicians before delivery, so it is <strong>ready to play</strong> as soon as you plug it in.</p>",
     faqs: [
       {
         question: "Can I change parts in this build?",

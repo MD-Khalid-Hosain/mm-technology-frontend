@@ -32,8 +32,18 @@ export type Product = {
   warranty?: string;
   rating?: ProductRating;
   specifications?: SpecGroup[];
-  description?: ContentSection[];
+  /** Rich text (HTML from the admin editor: p, h3, h4, strong, em, u, s, lists, blockquote, links). */
+  description?: string;
   faqs?: ProductFaq[];
+  /**
+   * Rich text for the "Price in Bangladesh" block under the details. May contain
+   * placeholders ({price}, {year}, … see src/lib/product-seo.ts). Absent = default text.
+   */
+  seoContent?: string;
+  /** Search result title (plain text, placeholders allowed). Absent = product name. */
+  metaTitle?: string;
+  /** Search result description (plain text, placeholders allowed). Absent = generated. */
+  metaDescription?: string;
 };
 
 export type ProductRating = {

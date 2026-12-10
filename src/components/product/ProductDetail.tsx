@@ -10,8 +10,8 @@ import { ProductPurchase } from "@/components/product/ProductPurchase";
 import { ProductTabs, SectionLink, type ProductTab } from "@/components/product/ProductTabs";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { StockStatusLabel } from "@/components/product/StockStatusLabel";
+import { RichText } from "@/components/ui/RichText";
 import {
-  DescriptionContent,
   DetailSection,
   RatingStars,
   ReviewsSummary,
@@ -20,6 +20,8 @@ import {
 import { getCatalogYear, getCategoryWithTrail, getRelatedProducts } from "@/lib/api/catalog";
 import { categoryHref, getDiscount, productHref } from "@/lib/catalog";
 import { formatBdt } from "@/lib/format";
+import { fillSeoPlaceholders } from "@/lib/product-seo";
+import { isRichTextEmpty } from "@/lib/rich-text";
 import { EMI_MAX_MONTHS, EMI_MIN_PRICE, siteContact } from "@/lib/site";
 import type { Product, StockStatus } from "@/types/product";
 
@@ -55,6 +57,8 @@ export async function ProductDetail({ product }: { product: Product }) {
   const images = [product.image, ...(product.gallery ?? [])];
   const emiFrom = product.price >= EMI_MIN_PRICE ? Math.ceil(product.price / EMI_MAX_MONTHS) : null;
   const category = categoryInfo?.category;
+  const hasDescription = !isRichTextEmpty(product.description);
+  const hasSeoContent = !isRichTextEmpty(product.seoContent);
 
   const crumbs: Crumb[] = [
     { label: "Home", href: "/" },
@@ -72,7 +76,7 @@ export async function ProductDetail({ product }: { product: Product }) {
 
   const tabs: ProductTab[] = [
     ...(product.specifications?.length ? [{ id: "specification", label: "Specification" }] : []),
-    ...(product.description?.length ? [{ id: "description", label: "Description" }] : []),
+    ...(hasDescription ? [{ id: "description", label: "Description" }] : []),
     ...(product.faqs?.length ? [{ id: "faqs", label: "FAQs" }] : []),
     { id: "reviews", label: `Reviews (${rating.count})` },
   ];
@@ -251,9 +255,9 @@ export async function ProductDetail({ product }: { product: Product }) {
               </DetailSection>
             )}
 
-            {product.description && product.description.length > 0 && (
+            {hasDescription && (
               <DetailSection id="description" title="Description">
-                <DescriptionContent sections={product.description} />
+                <RichText html={product.description ?? ""} />
               </DetailSection>
             )}
 
@@ -272,6 +276,25 @@ export async function ProductDetail({ product }: { product: Product }) {
             </DetailSection>
           </div>
 
+          {hasSeoContent ? (
+            <section aria-label="About this product's price" className="rounded-md border border-border bg-white p-4 md:p-5">
+              <RichText
+                html={product.seoContent ?? ""}
+                variant="compact"
+                transform={(html) =>
+                  fillSeoPlaceholders(html, {
+                    name: product.name,
+                    brand: product.brand,
+                    price: product.price,
+                    originalPrice: product.originalPrice,
+                    warranty: product.warranty,
+                    stockStatus: product.stockStatus,
+                    year,
+                  })
+                }
+              />
+            </section>
+          ) : (
           <section
             aria-labelledby="price-note-title"
             className="rounded-md border border-border bg-white p-4 md:p-5"
@@ -298,6 +321,7 @@ export async function ProductDetail({ product }: { product: Product }) {
               )}
             </p>
           </section>
+          )}
         </div>
 
         <RelatedProducts products={related} className="xl:col-start-1 xl:row-start-1" />

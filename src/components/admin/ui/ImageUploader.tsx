@@ -21,6 +21,8 @@ type Props = {
   maxSizeMb?: number;
   accept?: string[];
   hint?: string;
+  /** Server-side error for the whole gallery. */
+  error?: string;
   /** Every change, in display order; the first image is the main one. */
   onChange?: (images: UploadImage[]) => void;
 };
@@ -39,6 +41,7 @@ export function ImageUploader({
   maxSizeMb = 2,
   accept = DEFAULT_TYPES,
   hint,
+  error,
   onChange,
 }: Props) {
   const inputId = useId();
@@ -164,7 +167,7 @@ export function ImageUploader({
           type="file"
           multiple
           accept={accept.join(",")}
-          aria-describedby={`${inputId}-hint`}
+          aria-describedby={error ? `${inputId}-hint ${inputId}-error` : `${inputId}-hint`}
           className="sr-only"
           tabIndex={-1}
           onChange={(event) => {
@@ -176,6 +179,11 @@ export function ImageUploader({
         />
       </div>
 
+      {error ? (
+        <p id={`${inputId}-error`} data-form-error tabIndex={-1} className="mt-2 text-xs font-medium text-danger outline-none">
+          {error}
+        </p>
+      ) : null}
       {errors.length > 0 ? (
         <ul role="alert" className="mt-2 space-y-0.5 text-xs font-medium text-danger">
           {errors.map((error) => (

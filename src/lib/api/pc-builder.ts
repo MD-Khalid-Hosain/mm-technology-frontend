@@ -1,5 +1,6 @@
 import { apiBase } from "@/lib/api/config";
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
+import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { builderGroups } from "@/data/pcBuilder";
 import { products } from "@/data/products";
 import { devStore } from "@/lib/api/account";
@@ -32,6 +33,7 @@ const AVAILABLE_FIRST: Record<Product["stockStatus"], number> = {
 export async function getBuilderGroups(): Promise<BuilderGroup[]> {
   "use cache";
   cacheLife("hours");
+  cacheTag(CATALOG_CACHE_TAG);
   return builderGroups;
 }
 
@@ -67,6 +69,7 @@ export async function getBuilderListing(
 ): Promise<BuilderListing | null> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
 
   const component = findBuilderComponent(key);
   if (!component) {

@@ -1,4 +1,5 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
+import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { categoryTree, featuredCategories } from "@/data/categories";
 import { categoryContent } from "@/data/categoryContent";
 import { flashSaleEndsAt, products, sectionProductIds } from "@/data/products";
@@ -30,12 +31,14 @@ import { SEARCH_SUGGESTION_LIMIT } from "@/lib/site";
 export async function getCategoryTree(): Promise<Category[]> {
   "use cache";
   cacheLife("hours");
+  cacheTag(CATALOG_CACHE_TAG);
   return categoryTree;
 }
 
 export async function getFeaturedCategories(): Promise<FeaturedCategory[]> {
   "use cache";
   cacheLife("hours");
+  cacheTag(CATALOG_CACHE_TAG);
   return featuredCategories.flatMap((featured) => {
     const trail = findCategoryTrail(categoryTree, featured.slug);
     return trail ? [{ ...featured, path: trail[trail.length - 1].path }] : [];
@@ -52,6 +55,7 @@ function withContent(trail: Category[]): CategoryWithTrail {
 export async function getCategoryWithTrail(slug: string): Promise<CategoryWithTrail | null> {
   "use cache";
   cacheLife("hours");
+  cacheTag(CATALOG_CACHE_TAG);
   const trail = findCategoryTrail(categoryTree, slug);
   return trail ? withContent(trail) : null;
 }
@@ -71,6 +75,7 @@ export type ResolvedPath =
 export async function resolvePath(segments: string[]): Promise<ResolvedPath | null> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   const trail = findCategoryTrailByPath(categoryTree, segments);
   if (trail) {
     return { type: "category", ...withContent(trail) };
@@ -88,6 +93,7 @@ export async function resolvePath(segments: string[]): Promise<ResolvedPath | nu
 export async function getAllStorefrontPaths(): Promise<string[][]> {
   "use cache";
   cacheLife("hours");
+  cacheTag(CATALOG_CACHE_TAG);
   const reserved = new Set([...RESERVED_ROOT_SLUGS, ...categoryTree.map((c) => c.slug)]);
   const clash = products.find((product) => reserved.has(product.slug));
   if (clash) {
@@ -104,6 +110,7 @@ export async function getAllStorefrontPaths(): Promise<string[][]> {
 export async function getSectionProducts(section: ProductSection): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return sectionProductIds[section]
     .map((id) => products.find((product) => product.id === id))
     .filter((product): product is Product => Boolean(product));
@@ -112,12 +119,14 @@ export async function getSectionProducts(section: ProductSection): Promise<Produ
 export async function getFlashSale(): Promise<FlashSale> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return { endsAt: flashSaleEndsAt, products: await getSectionProducts("flash") };
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return products.find((product) => product.slug === slug) ?? null;
 }
 
@@ -134,6 +143,7 @@ function productsInCategory(slug: string): Product[] {
 export async function getProductsByCategory(slug: string): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return productsInCategory(slug);
 }
 
@@ -143,6 +153,7 @@ export async function getCategoryStats(
 ): Promise<{ count: number; minPrice: number; maxPrice: number }> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   const items = productsInCategory(slug);
   const prices = items.map((p) => p.price);
   return {
@@ -177,6 +188,7 @@ export async function getCategoryListing(
 ): Promise<ProductListing> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return listProducts(productsInCategory(slug), query);
 }
 
@@ -264,6 +276,7 @@ function matchProducts(query: string): Product[] {
 export async function searchProducts(query: string): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   return matchProducts(query);
 }
 
@@ -278,6 +291,7 @@ export async function getSearchSuggestions(
 ): Promise<SearchSuggestions> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   const matches = matchProducts(query);
   return {
     query,
@@ -304,6 +318,7 @@ export async function getSearchSuggestions(
 export async function getRelatedProducts(product: Product, limit = 8): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CATALOG_CACHE_TAG);
   const others = products.filter((item) => item.id !== product.id);
   const rootSlug = findCategoryTrail(categoryTree, product.categorySlug)?.[0]?.slug;
   const inRoot = new Set(rootSlug ? productsInCategory(rootSlug).map((item) => item.id) : []);
@@ -316,5 +331,6 @@ export async function getRelatedProducts(product: Product, limit = 8): Promise<P
 export async function getCatalogYear(): Promise<number> {
   "use cache";
   cacheLife("days");
+  cacheTag(CATALOG_CACHE_TAG);
   return new Date().getFullYear();
 }
