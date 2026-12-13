@@ -48,7 +48,7 @@ export function MiniCart({ linkClassName }: { linkClassName: string }) {
   return (
     <li
       ref={rootRef}
-      className="relative border-l border-border"
+      className="relative"
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") {
           setWanted(true);
@@ -71,8 +71,8 @@ export function MiniCart({ linkClassName }: { linkClassName: string }) {
       }}
     >
       <Link href="/cart" className={linkClassName} aria-label="Cart">
-        <ShoppingCart className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
-        <ShopCountBadge kind="cart" className="right-1.5 top-1" />
+        <ShoppingCart className="h-[22px] w-[22px]" strokeWidth={1.9} aria-hidden />
+        <ShopCountBadge kind="cart" className="right-0.5 top-0.5" />
       </Link>
 
       {/* pt-2 bridges the gap so the pointer can travel from the icon into the panel. */}

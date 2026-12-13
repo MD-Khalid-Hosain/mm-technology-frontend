@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { CategoryPageSkeleton, CategoryPageView } from "@/components/category/CategoryPageView";
 import { ProductDetail } from "@/components/product/ProductDetail";
-import { getAllStorefrontPaths, getCatalogYear, resolvePath } from "@/lib/api/catalog";
+import { getAllStorefrontPaths, getCatalogYear, getCategoryStats, resolvePath } from "@/lib/api/catalog";
 import { categoryHref, productHref } from "@/lib/catalog";
+import { defaultCategoryDescription, defaultCategoryTitle, fillCategoryText } from "@/lib/category-seo";
 import { defaultMetaDescription, fillSeoText } from "@/lib/product-seo";
 
 /*
@@ -40,10 +41,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       openGraph: { title, description },
     };
   }
+  const { category } = resolved;
+  const [stats, year] = await Promise.all([getCategoryStats(category.slug), getCatalogYear()]);
+  const values = { name: category.name, year, ...stats };
+  const title = fillCategoryText(category.metaTitle ?? "", values) || defaultCategoryTitle(category.name);
+  const description =
+    fillCategoryText(category.metaDescription ?? "", values) || defaultCategoryDescription(values, category.description);
   return {
-    title: `${resolved.category.name} Price in Bangladesh`,
-    description: resolved.category.description,
-    alternates: { canonical: categoryHref(resolved.category) },
+    title,
+    description,
+    alternates: { canonical: categoryHref(category) },
+    openGraph: { title, description },
   };
 }
 

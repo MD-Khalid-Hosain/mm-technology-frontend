@@ -7,9 +7,9 @@ import type { Category } from "@/types/category";
 import { Container } from "@/components/ui/Container";
 import { categoryHref } from "@/lib/catalog";
 
-/* Brand spec: Segoe UI, Bold, 14px. Shown from xl (1280px). */
+/* Brand spec: Segoe UI, Bold, 14px. Shown from xl (1280px). White bar, black names. */
 const topLinkClass =
-  "flex h-10 items-center justify-center whitespace-nowrap border-b-[3px] px-0.5 font-nav text-sm font-bold leading-none tracking-tight text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white 2xl:px-1.5";
+  "flex h-10 items-center justify-center whitespace-nowrap border-b-[3px] px-0.5 pt-[3px] font-nav text-sm font-bold leading-none tracking-tight transition-colors hover:bg-background hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary 2xl:px-1.5";
 
 const panelClass =
   "rounded-b-md border border-border bg-white shadow-[0_8px_24px_rgba(9,43,80,0.14)]";
@@ -138,7 +138,7 @@ export function CategoryNavbar({ categories }: { categories: Category[] }) {
     <nav
       ref={navRef}
       aria-label="Product categories"
-      className="relative z-40 hidden bg-primary xl:block"
+      className="relative z-40 hidden bg-white xl:block"
       onPointerLeave={(event) => {
         if (canHover(event.pointerType)) {
           close();
@@ -188,7 +188,7 @@ export function CategoryNavbar({ categories }: { categories: Category[] }) {
                     }
                   }}
                   className={`${topLinkClass} ${
-                    isOpen ? "border-brand-gold text-brand-gold" : "border-transparent"
+                    isOpen ? "border-primary text-primary" : "border-transparent text-black"
                   }`}
                 >
                   {category.name}

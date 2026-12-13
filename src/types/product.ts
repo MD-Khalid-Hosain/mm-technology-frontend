@@ -18,7 +18,7 @@ export type Product = {
   highlights?: string[];
   /** Filterable attributes: facet key → display value (e.g. processor: "Intel Core i7"). */
   attributes?: Record<string, string>;
-  /** Optional promo strip text on listing cards (e.g. branch availability). */
+  /** Optional offer badge on product cards, after the Save badge (short, e.g. "Free Delivery"). */
   promoLabel?: string;
 
   /* ---- Product page details (optional; sections hide when absent) ---- */
@@ -63,12 +63,6 @@ export type SpecGroup = {
 export type ProductFaq = {
   question: string;
   answer: string;
-};
-
-/** Heading + paragraphs; shared by product descriptions and category SEO text. */
-export type ContentSection = {
-  heading: string;
-  paragraphs: string[];
 };
 
 export type ProductSection = "flash" | "featured" | "latest" | "best-selling";

@@ -89,11 +89,10 @@ export function parseProductForm(form: FormData): ParseResult {
     if (value.length > max) errors[key] = `Keep the ${label} under ${max} characters.`;
     return value;
   };
-  const code = optional("code", 40, "product code");
   const sku = optional("sku", 60, "SKU");
   const model = optional("model", 120, "model");
   const warranty = optional("warranty", 60, "warranty");
-  const promoLabel = optional("promo_label", 80, "promo label");
+  const promoLabel = optional("promo_label", 40, "offer badge");
 
   const isActive = form.get("is_active") === "on" || form.get("is_active") === "1";
   const sections = form
@@ -209,7 +208,6 @@ export function parseProductForm(form: FormData): ParseResult {
       originalPrice,
       stockStatus,
       stockQuantity,
-      code,
       sku,
       model,
       warranty,

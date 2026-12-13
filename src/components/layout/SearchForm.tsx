@@ -27,6 +27,8 @@ type SearchFormProps = {
   autoFocus?: boolean;
   /** Called after submit or picking a suggestion, e.g. to close the mobile search. */
   onSubmitted?: () => void;
+  /** "button": blue labelled Search button · "icon": magnifier inside the box (store header). */
+  variant?: "button" | "icon";
 };
 
 /**
@@ -38,6 +40,7 @@ export function SearchForm({
   defaultValue = "",
   autoFocus,
   onSubmitted,
+  variant = "button",
 }: SearchFormProps) {
   const router = useRouter();
   const [value, setValue] = useState(defaultValue);
@@ -234,13 +237,23 @@ export function SearchForm({
             <X className="h-4 w-4" strokeWidth={2.5} aria-hidden />
           </button>
         )}
-        <button
-          type="submit"
-          className="flex h-full shrink-0 items-center gap-2 bg-primary px-4 text-xs font-bold text-white transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
-        >
-          <Search className="h-4 w-4" strokeWidth={2.25} aria-hidden />
-          Search
-        </button>
+        {variant === "icon" ? (
+          <button
+            type="submit"
+            aria-label="Search"
+            className="flex h-full w-11 shrink-0 items-center justify-center text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+          >
+            <Search className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="flex h-full shrink-0 items-center gap-2 bg-primary px-4 text-xs font-bold text-white transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+          >
+            <Search className="h-4 w-4" strokeWidth={2.25} aria-hidden />
+            Search
+          </button>
+        )}
       </Form>
 
       {showPanel && (

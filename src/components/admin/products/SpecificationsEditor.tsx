@@ -192,8 +192,9 @@ export function SpecificationsEditor({
     <div>
       <SectionError id="specifications-error" message={error} />
 
-      <div className="mb-4 flex flex-col gap-2 rounded-lg border border-border bg-background/60 p-3 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Paste / Preview move to a second line when the template picker needs the room. */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/60 p-3">
+        <div className="flex min-w-0 grow basis-[22rem] items-center gap-2">
           <Wand2 className="hidden h-4 w-4 shrink-0 text-primary sm:block" strokeWidth={2.25} aria-hidden />
           <SelectControl
             aria-label="Specification template"
@@ -209,7 +210,7 @@ export function SpecificationsEditor({
             Add template
           </Button>
         </div>
-        <div className="flex gap-2">
+        <div className="flex grow gap-2 sm:grow-0">
           <Button variant="ghost" icon={ClipboardPaste} onClick={() => setPasteOpen((open) => !open)} aria-expanded={pasteOpen} className="flex-1 sm:flex-none">
             Paste
           </Button>

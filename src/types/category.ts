@@ -1,5 +1,3 @@
-import type { ContentSection } from "@/types/product";
-
 /** One node of the category tree (top-level → sub-category → brand/series). */
 export type Category = {
   id: string;
@@ -12,14 +10,21 @@ export type Category = {
   path: string;
   name: string;
   children?: Category[];
-  /** Intro paragraph under the category title. */
+  /**
+   * Top SEO text: rich text (HTML) under the category title, shown collapsed with
+   * "Read more". May contain placeholders ({name}, {year}, {count}, … see
+   * src/lib/category-seo.ts). Absent = a line generated from the price range.
+   */
   description?: string;
-  /** Long-form SEO content shown below the product grid. */
-  seoContent?: CategorySeoSection[];
+  /**
+   * Bottom SEO text: rich text (HTML) shown below the product grid. May contain
+   * placeholders like description.
+   */
+  seoContent?: string;
+  /** Search result title / description (plain text, placeholders allowed). Absent = defaults. */
+  metaTitle?: string;
+  metaDescription?: string;
 };
-
-/** Structured CMS content; map Laravel's rich text onto these blocks. */
-export type CategorySeoSection = ContentSection;
 
 export type CategoryIconName =
   | "laptop"
@@ -37,7 +42,28 @@ export type CategoryIconName =
   | "router"
   | "printer"
   | "battery-charging"
-  | "watch";
+  | "watch"
+  | "pc-case"
+  | "fan"
+  | "gamepad"
+  | "chair"
+  | "smartphone"
+  | "tablet"
+  | "camera"
+  | "webcam"
+  | "tv"
+  | "speaker"
+  | "mic"
+  | "projector"
+  | "server"
+  | "network"
+  | "cctv"
+  | "cable"
+  | "usb"
+  | "power"
+  | "software"
+  | "phone-tablet"
+  | "appliance";
 
 export type FeaturedCategory = {
   slug: string;

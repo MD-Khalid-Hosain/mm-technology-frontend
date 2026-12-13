@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   ArrowLeftRight,
+  BadgePercent,
   Flame,
   Heart,
   MapPin,
@@ -10,7 +11,6 @@ import {
   ShoppingCart,
   Star,
   Tag,
-  Wrench,
   X,
   Zap,
   type LucideIcon,
@@ -33,7 +33,7 @@ const menuIcons: Record<(typeof mobileQuickMenuItems)[number]["id"], LucideIcon>
   latest: Zap,
   offers: Tag,
   store: MapPin,
-  tools: Wrench,
+  "special-offer": BadgePercent,
   blog: Newspaper,
 };
 

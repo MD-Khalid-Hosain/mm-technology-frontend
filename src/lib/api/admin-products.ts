@@ -1,8 +1,17 @@
-import { categoryTree } from "@/data/categories";
 import { products as seedProducts, sectionProductIds } from "@/data/products";
 import { specTemplates } from "@/data/specTemplates";
-import { apiBase, usesDevMock } from "@/lib/api/config";
-import { findCategoryTrail, flattenCategories } from "@/lib/catalog";
+import {
+  AdminApiError,
+  adminBaseUrl,
+  adminFetch,
+  devOnly,
+  readJson,
+  readValidation,
+  RESERVED_SLUGS,
+  slugifyName,
+} from "@/lib/api/admin-client";
+import { devBrandList, devCatalog, devCategoryTrail, devCategoryTree, devChildren } from "@/lib/api/admin-dev-catalog";
+import { FIRST_PRODUCT_NUMBER, generateSku, productCode, productNumber } from "@/lib/product-codes";
 import type {
   AdminBrandOption,
   AdminCategoryOption,
@@ -32,7 +41,7 @@ import type { ProductSection } from "@/types/product";
  *   POST   /api/admin/products/bulk            JSON { action: delete|publish|unpublish|stock, ids: string[],
  *                                              stock_status? } → 200 { updated: number }
  *   GET    /api/admin/brands?all=1             → { data: [{ id, name }] }
- *   GET    /api/admin/categories               → { data: Category[] } full tree, inactive included
+ *   GET    /api/admin/categories               → { data: AdminCategoryNode[] } (see admin-catalog.ts)
  *   GET    /api/admin/spec-templates           → { data: SpecTemplate[] }
  *
  * Product multipart fields (snake_case): name, slug, brand_id, category_id, price, original_price,
@@ -45,7 +54,7 @@ import type { ProductSection } from "@/types/product";
  * section (the part before the first dot).
  */
 
-const baseUrl = () => apiBase("admin");
+const baseUrl = adminBaseUrl;
 
 export type AdminProductPayload = {
   name: string;
@@ -56,7 +65,7 @@ export type AdminProductPayload = {
   originalPrice: number;
   stockStatus: AdminProduct["stockStatus"];
   stockQuantity: number | null;
-  code: string;
+  /** Empty = generated on save (see lib/product-codes.ts). The Product ID is never sent: Laravel assigns it. */
   sku: string;
   model: string;
   warranty: string;
@@ -78,61 +87,20 @@ export type SaveProductResult =
   | { ok: true; product: AdminProduct }
   | { ok: false; errors: Record<string, string>; message?: string };
 
-class AdminApiError extends Error {}
-
-async function adminFetch(token: string, path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${baseUrl()}${path}`, {
-    ...init,
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...init.headers },
-    cache: "no-store",
-  });
-  if (response.status === 401) {
-    throw new AdminApiError("Your admin session has expired. Please sign in again.");
-  }
-  return response;
-}
-
-async function readJson<T>(response: Response, what: string): Promise<T> {
-  if (!response.ok) {
-    throw new AdminApiError(`${what} failed with status ${response.status}`);
-  }
-  return (await response.json()) as T;
-}
-
-/** First message per top-level key from a Laravel 422 body. */
-function firstErrors(errors: Record<string, string[]> | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [key, messages] of Object.entries(errors ?? {})) {
-    const field = key.split(".")[0].replace(/\[\]$/, "");
-    if (!out[field] && messages[0]) {
-      out[field] = messages[0];
-    }
-  }
-  return out;
-}
-
-function devOnly(): void {
-  if (!usesDevMock("admin")) {
-    throw new AdminApiError("The admin API is not configured (API_BASE_URL).");
-  }
-}
-
 /* ---------- Development mock ---------- */
 
-const slugify = (value: string) =>
-  value
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-const RESERVED_SLUGS = new Set([
-  "search", "api", "login", "register", "forgot-password", "account", "pc-builder", "user", "cart", "checkout", "admin",
-]);
+const slugify = slugifyName;
 
 /** Bump when AdminProduct changes shape so a store kept across hot reloads is rebuilt. */
-const DEV_STORE_VERSION = 3;
-type DevStore = { version: number; products: Map<string, AdminProduct>; nextId: number; nextImageId: number };
+const DEV_STORE_VERSION = 5;
+type DevStore = {
+  version: number;
+  products: Map<string, AdminProduct>;
+  nextId: number;
+  nextImageId: number;
+  /** Next Product ID number (MMT…); never reused, even after a delete. */
+  nextNumber: number;
+};
 const globalStore = globalThis as typeof globalThis & { __mmAdminProducts?: DevStore };
 
 function seed(): DevStore {
@@ -173,7 +141,14 @@ function seed(): DevStore {
       updatedAt,
     });
   });
-  return { version: DEV_STORE_VERSION, products: map, nextId: 1000, nextImageId: 1 };
+  const numbers = [...map.values()].map((p) => productNumber(p.code) ?? 0);
+  return {
+    version: DEV_STORE_VERSION,
+    products: map,
+    nextId: 1000,
+    nextImageId: 1,
+    nextNumber: Math.max(FIRST_PRODUCT_NUMBER - 1, ...numbers) + 1,
+  };
 }
 
 function devStore(): DevStore {
@@ -183,14 +158,32 @@ function devStore(): DevStore {
   return globalStore.__mmAdminProducts;
 }
 
-const allCategories = () => flattenCategories(categoryTree);
+const devBrands = (): AdminBrandOption[] => devBrandList().map(({ id, name }) => ({ id, name }));
 
-function devBrands(): AdminBrandOption[] {
-  const names = new Map<string, string>();
-  for (const product of seedProducts) {
-    names.set(slugify(product.brand), product.brand);
+/** True when a product already uses `slug` (top-level category URLs must not clash). */
+export const devProductSlugTaken = (slug: string) => [...devStore().products.values()].some((p) => p.slug === slug);
+
+/** Count and price range of published products in the given categories (category page numbers). */
+export function devCategoryStats(categoryIds: Set<string>): { count: number; minPrice: number; maxPrice: number } {
+  const prices = [...devStore().products.values()]
+    .filter((p) => p.isActive && categoryIds.has(p.categoryId))
+    .map((p) => p.price);
+  return {
+    count: prices.length,
+    minPrice: prices.length ? Math.min(...prices) : 0,
+    maxPrice: prices.length ? Math.max(...prices) : 0,
+  };
+}
+
+/** Product counts per category (direct) and per brand, for the admin categories and brands lists. */
+export function devProductCounts(): { byCategory: Map<string, number>; byBrand: Map<string, number> } {
+  const byCategory = new Map<string, number>();
+  const byBrand = new Map<string, number>();
+  for (const product of devStore().products.values()) {
+    byCategory.set(product.categoryId, (byCategory.get(product.categoryId) ?? 0) + 1);
+    byBrand.set(product.brandId, (byBrand.get(product.brandId) ?? 0) + 1);
   }
-  return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  return { byCategory, byBrand };
 }
 
 function categoryOptions(tree: Category[]): AdminCategoryOption[] {
@@ -210,7 +203,7 @@ function categoryOptions(tree: Category[]): AdminCategoryOption[] {
 
 function toListItem(product: AdminProduct): AdminProductListItem {
   // Parent and category, so brand sub-categories read "Headphone › Redragon".
-  const trail = findCategoryTrail(categoryTree, product.categoryId) ?? [];
+  const trail = devCategoryTrail(product.categoryId);
   return {
     id: product.id,
     slug: product.slug,
@@ -238,8 +231,7 @@ function devList(query: AdminProductQuery): AdminProductList {
     if (query.status === "published" && !product.isActive) return false;
     if (query.status === "draft" && product.isActive) return false;
     if (query.category) {
-      const trail = findCategoryTrail(categoryTree, product.categoryId) ?? [];
-      if (!trail.some((c) => c.id === query.category)) return false;
+      if (!devCategoryTrail(product.categoryId).some((c) => c.id === query.category)) return false;
     }
     return true;
   });
@@ -278,7 +270,7 @@ async function devSave(id: string | null, payload: AdminProductPayload, newImage
   }
 
   const errors: Record<string, string> = {};
-  const topLevel = new Set(categoryTree.map((c) => c.slug));
+  const topLevel = new Set(devChildren(null).map((c) => c.slug));
   if (RESERVED_SLUGS.has(payload.slug) || topLevel.has(payload.slug)) {
     errors.slug = "This URL is reserved for a store page. Choose another.";
   } else if ([...store.products.values()].some((p) => p.slug === payload.slug && p.id !== id)) {
@@ -290,7 +282,7 @@ async function devSave(id: string | null, payload: AdminProductPayload, newImage
   if (!devBrands().some((b) => b.id === payload.brandId)) {
     errors.brand_id = "Choose a brand from the list.";
   }
-  if (!allCategories().some((c) => c.id === payload.categoryId)) {
+  if (!devCatalog().categories.has(payload.categoryId)) {
     errors.category_id = "Choose a category from the list.";
   }
   if (Object.keys(errors).length > 0) {
@@ -309,6 +301,15 @@ async function devSave(id: string | null, payload: AdminProductPayload, newImage
     return image ? [image] : [];
   });
 
+  // Product ID: kept on edit, next running number on create. SKU: generated when left empty.
+  const number = productNumber(existing?.code) ?? store.nextNumber++;
+  const brandName = devBrands().find((b) => b.id === payload.brandId)?.name ?? payload.brandId;
+  const topCategorySlug = devCategoryTrail(payload.categoryId)[0]?.slug ?? payload.categoryId;
+  const sku = payload.sku || generateSku({ topCategorySlug, brand: brandName, number });
+  if (!payload.sku && [...store.products.values()].some((p) => p.sku === sku && p.id !== id)) {
+    return { ok: false, errors: { sku: "The generated SKU is already used by another product. Enter a SKU." } };
+  }
+
   const now = new Date().toISOString();
   const product: AdminProduct = {
     id: existing?.id ?? `p${store.nextId++}`,
@@ -320,8 +321,8 @@ async function devSave(id: string | null, payload: AdminProductPayload, newImage
     originalPrice: payload.originalPrice,
     stockStatus: payload.stockStatus,
     stockQuantity: payload.stockQuantity,
-    code: payload.code || undefined,
-    sku: payload.sku || undefined,
+    code: productCode(number),
+    sku,
     model: payload.model || undefined,
     warranty: payload.warranty || undefined,
     promoLabel: payload.promoLabel || undefined,
@@ -395,7 +396,6 @@ export async function saveAdminProduct(
       original_price: String(payload.originalPrice),
       stock_status: payload.stockStatus,
       stock_quantity: payload.stockQuantity === null ? "" : String(payload.stockQuantity),
-      code: payload.code,
       sku: payload.sku,
       model: payload.model,
       warranty: payload.warranty,
@@ -424,8 +424,8 @@ export async function saveAdminProduct(
       body,
     });
     if (response.status === 422) {
-      const data = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]> };
-      return { ok: false, errors: firstErrors(data.errors), message: data.message };
+      const { errors, message } = await readValidation(response);
+      return { ok: false, errors, message };
     }
     if (response.status === 404) {
       return { ok: false, errors: {}, message: "This product no longer exists." };
@@ -480,7 +480,7 @@ export async function getAdminProductOptions(
     return { brands: brands.data, categories: categoryOptions(categories.data) };
   }
   devOnly();
-  return { brands: devBrands(), categories: categoryOptions(categoryTree) };
+  return { brands: devBrands(), categories: categoryOptions(devCategoryTree()) };
 }
 
 export async function getSpecTemplates(token: string): Promise<SpecTemplate[]> {

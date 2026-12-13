@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CreditCard, Info, Landmark, MessageSquare } from "lucide-react";
+import { CreditCard, Info, Landmark, Mail, MessageSquare, Phone } from "lucide-react";
 import { Breadcrumbs, type Crumb } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
 import { FaqAccordion } from "@/components/product/FaqAccordion";
@@ -28,6 +28,9 @@ import type { Product, StockStatus } from "@/types/product";
 const chipClass = "rounded border border-border bg-background px-2 py-1";
 const linkChipClass =
   "inline-flex items-center gap-1 rounded border px-2 py-1 font-medium transition-colors";
+/* Hotline / email buttons under the key features. */
+const contactClass =
+  "inline-flex min-h-10 max-w-full items-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-[13px] transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const boxLinkClass =
   "mt-1.5 inline-flex items-center gap-1 text-left text-xs font-medium text-primary hover:underline";
 
@@ -184,10 +187,27 @@ export async function ProductDetail({ product }: { product: Product }) {
                 </div>
               )}
 
+              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Contact sales">
+                <li className="max-w-full">
+                  <a href={siteContact.hotlineHref} className={contactClass}>
+                    <Phone className="h-4 w-4 shrink-0 fill-primary text-primary" strokeWidth={1.5} aria-hidden />
+                    <span className="text-xs font-medium uppercase tracking-wide text-muted">Hotline</span>
+                    <span className="font-bold text-foreground">{siteContact.hotlineLabel}</span>
+                  </a>
+                </li>
+                <li className="max-w-full">
+                  <a href={`mailto:${siteContact.email}`} className={contactClass}>
+                    <Mail className="h-4 w-4 shrink-0 text-primary" strokeWidth={2} aria-hidden />
+                    <span className="sr-only">Email </span>
+                    <span className="break-all font-semibold text-primary">{siteContact.email}</span>
+                  </a>
+                </li>
+              </ul>
+
               <div className={`mt-4 grid gap-3 ${emiFrom ? "sm:grid-cols-2" : ""}`}>
                 <div className="rounded-md border border-border p-3.5">
                   <p className="text-xs font-medium text-muted">
-                    {discount.amount > 0 ? "Discount Price" : "Price"}
+                    {discount.amount > 0 ? "Cash Discount Price" : "Price"}
                   </p>
                   <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
                     <span className="text-2xl font-bold text-primary">{formatBdt(product.price)}</span>

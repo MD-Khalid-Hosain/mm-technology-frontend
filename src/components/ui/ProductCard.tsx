@@ -11,6 +11,8 @@ import {
   WishlistButton,
 } from "@/components/product/ShopButtons";
 import { StockStatusLabel } from "@/components/product/StockStatusLabel";
+import { QuickViewButton } from "@/components/product/QuickView";
+import { toQuickViewProduct } from "@/lib/quick-view";
 
 type ProductCardProps = {
   product: Product;
@@ -30,16 +32,26 @@ export function ProductCard({ product, variant = "standard", action }: ProductCa
     // `relative` also contains the sr-only labels, so off-screen carousel slides cannot widen the page.
     <article className="group relative flex h-full flex-col overflow-hidden rounded border border-border bg-white shadow-sm transition-[border-color,box-shadow] hover:border-primary/35 hover:shadow-md">
       <div className="relative px-2 pt-2">
-        {discount.amount > 0 && (
-          <span className="absolute left-3 top-3 z-10 rounded bg-brand-orange-strong px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-white">
-            Save {formatBdt(discount.amount)}
-          </span>
-        )}
-        <WishlistButton
-          productId={product.id}
-          productName={product.name}
-          className="absolute right-3 top-3 z-10"
-        />
+        {/* Badges: Save first, then the offer badge; they wrap instead of running under the buttons. */}
+        {discount.amount > 0 || product.promoLabel ? (
+          <div className="absolute left-3 right-12 top-3 z-10 flex flex-wrap items-start gap-1">
+            {discount.amount > 0 && (
+              <span className="rounded bg-brand-orange-strong px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-white">
+                Save {formatBdt(discount.amount)}
+              </span>
+            )}
+            {product.promoLabel && (
+              <span className="inline-flex min-w-0 items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-white">
+                <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden />
+                <span className="min-w-0 break-words">{product.promoLabel}</span>
+              </span>
+            )}
+          </div>
+        ) : null}
+        <div className="absolute right-3 top-3 z-10 flex flex-col gap-1.5">
+          <WishlistButton productId={product.id} productName={product.name} />
+          <QuickViewButton product={toQuickViewProduct(product)} />
+        </div>
         {/* Duplicate of the title link for pointer users; hidden from keyboard/AT. */}
         <Link href={href} className="block" tabIndex={-1} aria-hidden>
           <div
@@ -61,13 +73,6 @@ export function ProductCard({ product, variant = "standard", action }: ProductCa
         </Link>
       </div>
 
-      {isListing && product.promoLabel && (
-        <p className="mx-2.5 mt-1 flex items-center justify-center gap-1 rounded bg-brand-orange-strong px-2 py-1 text-center text-[11px] font-semibold text-white sm:mx-3">
-          <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden />
-          {product.promoLabel}
-        </p>
-      )}
-
       <div className="flex flex-1 flex-col px-2.5 pb-2.5 pt-1.5 sm:px-3 sm:pb-3">
         <h3
           className={`mb-1.5 min-h-[2.7em] leading-[1.35] ${
@@ -80,9 +85,12 @@ export function ProductCard({ product, variant = "standard", action }: ProductCa
         </h3>
 
         {isListing && product.highlights && product.highlights.length > 0 && (
-          <ul className="mb-2 hidden list-disc space-y-0.5 pl-4 text-[11px] leading-snug text-muted marker:text-border sm:block md:text-xs">
+          <ul
+            aria-label="Key features"
+            className="mb-2 list-disc space-y-1 pl-3.5 text-[11px] leading-snug text-foreground/75 marker:text-primary max-sm:[&>li:nth-child(n+4)]:hidden md:text-xs"
+          >
             {product.highlights.slice(0, 4).map((line) => (
-              <li key={line} className="line-clamp-1">
+              <li key={line} className="break-words pl-0.5">
                 {line}
               </li>
             ))}

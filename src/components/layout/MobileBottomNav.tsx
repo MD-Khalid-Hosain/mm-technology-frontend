@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Menu, Monitor, Tag, UserCircle, type LucideIcon } from "lucide-react";
+import { Menu, Monitor, Tag, UserCircle, Zap, type LucideIcon } from "lucide-react";
 import { useMobileNav } from "@/components/layout/mobile-nav-context";
 
 type NavLinkItem = {
@@ -16,14 +16,16 @@ type NavLinkItem = {
 };
 
 const links: NavLinkItem[] = [
-  { id: "home", label: "Home", icon: Home, href: "/" },
+  // Home is reached through the logo in the header.
+  { id: "special-offer", label: "Special Offer", icon: Zap, href: "#" },
   { id: "offers", label: "Offers", icon: Tag, href: "#" },
   { id: "builder", label: "PC Builder", icon: Monitor, href: "/pc-builder" },
   { id: "account", label: "Account", icon: UserCircle, href: "/user/profile", alsoActiveOn: ["/user", "/login", "/register"] },
 ];
 
+/* Icons sit on one line from the top, so a label that wraps on very narrow phones ("Special Offer") keeps them aligned. */
 const itemBase =
-  "flex flex-1 flex-col items-center justify-center gap-1 px-0.5 pb-1 pt-1.5 text-[11px] font-bold leading-none transition-colors";
+  "flex flex-1 flex-col items-center justify-start gap-1 px-0.5 pt-2 text-center text-[11px] font-bold leading-none transition-colors max-[379px]:text-[10px]";
 
 /** Active item: Golden Yellow on Deep Navy (8.1:1). */
 const tone = (active: boolean) => (active ? "text-brand-gold" : "text-white");

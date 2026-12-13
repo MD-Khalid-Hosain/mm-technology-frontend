@@ -14,7 +14,7 @@ import { RichTextEditor } from "@/components/admin/ui/RichTextEditor";
 import { useToast } from "@/components/admin/ui/Toast";
 import { cx } from "@/components/admin/ui/cx";
 import { MAX_IMAGE_MB, MAX_PRODUCT_IMAGES, PRODUCT_SECTIONS, slugify } from "@/lib/admin-product-fields";
-import { defaultSeoHtml } from "@/lib/product-seo";
+import { defaultMetaDescription, defaultSeoHtml, fillSeoText } from "@/lib/product-seo";
 import { formatBdt } from "@/lib/format";
 import type {
   AdminBrandOption,
@@ -24,7 +24,7 @@ import type {
   SpecTemplate,
 } from "@/types/admin-product";
 import { AttributesEditor, FaqEditor, toEditableAttributes, toEditableFaqs } from "./ListEditors";
-import { SeoListingEditor } from "./SeoListingEditor";
+import { SeoListingEditor } from "@/components/admin/ui/SeoListingEditor";
 import { SpecificationsEditor, toEditableGroups, toSpecGroups } from "./SpecificationsEditor";
 
 type Props = {
@@ -421,8 +421,12 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
               description={metaDescription}
               onTitleChange={setMetaTitle}
               onDescriptionChange={setMetaDescription}
-              values={seoValues}
-              slug={effectiveSlug}
+              fill={(text) => fillSeoText(text, seoValues)}
+              defaultTitle={name.trim()}
+              defaultDescription={name.trim() ? defaultMetaDescription(seoValues) : ""}
+              path={effectiveSlug}
+              defaultTitleLabel="the product name"
+              descriptionPlaceholder="Empty: made from the price, key features, stock and warranty."
               errors={errors}
             />
           </AdminCard>
@@ -526,10 +530,29 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
                   error={errors.stock_quantity}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <TextInput id="sku" name="sku" label="SKU" defaultValue={product?.sku} error={errors.sku} />
-                <TextInput id="code" name="code" label="Product code" defaultValue={product?.code} error={errors.code} />
+              <div>
+                <p className="text-sm font-medium text-foreground" id="product-id-label">
+                  Product ID
+                </p>
+                <p
+                  aria-labelledby="product-id-label"
+                  className="mt-1.5 flex h-10 items-center rounded-md border border-border bg-background px-3 font-mono text-sm text-foreground"
+                >
+                  {product?.code ?? <span className="font-sans text-muted">Assigned when you save (MMT…)</span>}
+                </p>
+                <p className="mt-1.5 text-xs text-muted">Automatic and permanent. Customers see it on the product page.</p>
               </div>
+              <TextInput
+                id="sku"
+                name="sku"
+                label="SKU"
+                defaultValue={product?.sku}
+                maxLength={60}
+                spellCheck={false}
+                placeholder="Generated when empty"
+                hint="Leave empty to generate one from the category, brand and number (e.g. LAP-ASUS-1001), or enter the manufacturer's part number."
+                error={errors.sku}
+              />
               <TextInput id="model" name="model" label="Model" defaultValue={product?.model} error={errors.model} />
               <TextInput
                 id="warranty"
@@ -542,10 +565,11 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
               <TextInput
                 id="promo_label"
                 name="promo_label"
-                label="Promo label"
+                label="Offer badge"
                 defaultValue={product?.promoLabel}
-                placeholder="e.g. Available at all branches"
-                hint="Optional strip on the product card."
+                maxLength={40}
+                placeholder="e.g. Free Delivery"
+                hint="Optional. Shown after the Save badge on product cards and in Quick Overview. Keep it short."
                 error={errors.promo_label}
               />
             </div>

@@ -3,22 +3,22 @@ import Link from "next/link";
 import type { Category } from "@/types/category";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
+import { ExpandableContent } from "@/components/ui/ExpandableContent";
+import { RichText } from "@/components/ui/RichText";
 import { categoryHref } from "@/lib/catalog";
-import { formatBdt } from "@/lib/format";
+import { defaultCategoryIntro, fillCategoryHtml, type CategorySeoValues } from "@/lib/category-seo";
+import { isRichTextEmpty } from "@/lib/rich-text";
 
 type CategoryHeaderProps = {
   category: Category;
   trail: Category[];
-  stats: { count: number; minPrice: number; maxPrice: number };
+  /** Fills the placeholders in the top SEO text. */
+  values: CategorySeoValues;
 };
 
-/** White intro band: breadcrumb, “… Price in Bangladesh”, intro text, sub-category links. */
-export function CategoryHeader({ category, trail, stats }: CategoryHeaderProps) {
-  const intro =
-    category.description ??
-    (stats.count > 0
-      ? `Shop ${category.name} at MM Technology with prices from ${formatBdt(stats.minPrice)} to ${formatBdt(stats.maxPrice)}. Every product is genuine and comes with official warranty and after-sales support.`
-      : `Explore ${category.name} at MM Technology. Genuine products with official warranty and after-sales support.`);
+/** White intro band: breadcrumb, “… Price in Bangladesh”, top SEO text, sub-category links. */
+export function CategoryHeader({ category, trail, values }: CategoryHeaderProps) {
+  const hasText = !isRichTextEmpty(category.description);
 
   return (
     <div className="border-b border-border bg-white">
@@ -32,9 +32,20 @@ export function CategoryHeader({ category, trail, stats }: CategoryHeaderProps) 
         <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">
           {category.name} Price in Bangladesh
         </h1>
-        <p className="mt-1.5 max-w-5xl text-[13px] leading-relaxed text-muted md:text-sm">
-          {intro}
-        </p>
+        {hasText ? (
+          <ExpandableContent className="mt-1.5 max-w-5xl" collapsedClassName="max-h-[4.1rem] md:max-h-[4.6rem]">
+            <RichText
+              html={category.description ?? ""}
+              variant="compact"
+              className="rich-text-intro"
+              transform={(html) => fillCategoryHtml(html, values)}
+            />
+          </ExpandableContent>
+        ) : (
+          <p className="mt-1.5 max-w-5xl text-[13px] leading-relaxed text-muted md:text-sm">
+            {defaultCategoryIntro(values)}
+          </p>
+        )}
 
         {category.children && category.children.length > 0 && (
           <nav aria-label={`${category.name} sub-categories`} className="mt-3">

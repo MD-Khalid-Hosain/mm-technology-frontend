@@ -189,7 +189,7 @@ export const featuredCategories: Omit<FeaturedCategory, "path">[] = [
   { slug: "ram", name: "RAM", icon: "memory-stick" },
   { slug: "ssd", name: "SSD", icon: "hard-drive" },
   { slug: "monitor", name: "Monitor", icon: "monitor" },
-  { slug: "casing", name: "Casing", icon: "box" },
+  { slug: "casing", name: "Casing", icon: "pc-case" },
   { slug: "keyboard", name: "Keyboard", icon: "keyboard" },
   { slug: "mouse", name: "Mouse", icon: "mouse" },
   { slug: "headphone", name: "Headphone", icon: "headphones" },

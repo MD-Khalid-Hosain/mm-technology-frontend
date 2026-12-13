@@ -5,23 +5,14 @@ import Link from "next/link";
 import { ChevronDown, LogOut, User } from "lucide-react";
 import { logout } from "@/app/(store)/user/actions";
 import { accountNav, initials } from "@/lib/account-nav";
-
-/** Header pill without its all-caps styling: names read better as typed ("MD Khalid Hosain"). */
-function nameButtonClass(pillClass: string) {
-  return pillClass
-    .split(" ")
-    .filter((name) => name !== "uppercase" && !name.startsWith("tracking-"))
-    .join(" ");
-}
+import { headerIconClass, headerLinkClass } from "@/components/layout/header-link";
 
 /** Signed-in header button with the "My Account" menu. */
 export function AccountDropdown({
-  pillClass,
   name,
   rewardPoints,
   unreadNotifications,
 }: {
-  pillClass: string;
   name: string;
   rewardPoints: number;
   unreadNotifications: number;
@@ -70,16 +61,23 @@ export function AccountDropdown({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
-        className={`${nameButtonClass(pillClass)} max-w-[210px]`}
+        className={`${headerLinkClass} max-w-[190px]`}
       >
-        <User className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden />
-        <span className="sr-only">My account: </span>
-        <span className="truncate text-[13px]">{name}</span>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-          strokeWidth={2.25}
-          aria-hidden
-        />
+        <User className={headerIconClass} strokeWidth={2} aria-hidden />
+        <span className="min-w-0 text-left leading-tight">
+          <span className="flex items-center gap-1 text-[15px] font-medium text-white group-hover:text-brand-orange">
+            Account
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+              strokeWidth={2.5}
+              aria-hidden
+            />
+          </span>
+          <span className="block truncate text-xs text-header-sub">
+            <span className="sr-only">Signed in as </span>
+            {name}
+          </span>
+        </span>
       </button>
 
       <div

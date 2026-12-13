@@ -1,5 +1,8 @@
 import type { Product, ProductSection, StockStatus } from "@/types/product";
+import { categoryTree } from "@/data/categories";
 import { pcParts } from "@/data/pcParts";
+import { findCategoryTrail } from "@/lib/catalog";
+import { FIRST_PRODUCT_NUMBER, generateSku, productCode } from "@/lib/product-codes";
 import { escapeHtml } from "@/lib/product-seo";
 
 /* Mock products. Replace with the Laravel API via `@/lib/api/catalog`. */
@@ -21,9 +24,9 @@ const featuredProducts: Product[] = [
       "Windows 11 Home",
     ],
     attributes: { processor: "Intel Core i5", memory: "8GB", storage: "512GB" },
-    sku: "X1504VA-NJ352W",
     model: "Vivobook 15 X1504VA",
     warranty: "2 Years",
+    promoLabel: "Free Delivery",
     specifications: [
       {
         title: "Processor",
@@ -229,8 +232,8 @@ const gamingDesktops: Product[] = Array.from({ length: 24 }, (_, i): Product => 
       memory: memory.size,
       storage: storage.size,
     },
-    sku: `MMPC-${String(i + 1).padStart(3, "0")}`,
     warranty: "3 Years",
+    ...(i % 4 === 0 ? { promoLabel: "Free Delivery" } : i % 4 === 2 ? { promoLabel: "EMI Available" } : {}),
     specifications: [
       {
         title: "Processor",
@@ -275,11 +278,14 @@ const gamingDesktops: Product[] = Array.from({ length: 24 }, (_, i): Product => 
   };
 });
 
-/** Fills page details the mock entries leave out (product code, rating, basic specs). */
+/** Fills page details the mock entries leave out (Product ID, SKU, rating, basic specs). */
 function withPageDefaults(product: Product, index: number): Product {
+  const number = FIRST_PRODUCT_NUMBER + index;
+  const topCategorySlug = findCategoryTrail(categoryTree, product.categorySlug)?.[0]?.slug ?? product.categorySlug;
   return {
     ...product,
-    code: product.code ?? `MM${String(10001 + index)}`,
+    code: productCode(number),
+    sku: product.sku ?? generateSku({ topCategorySlug, brand: product.brand, number }),
     rating: product.rating ?? { average: 0, count: 0 },
     specifications: product.specifications ?? [
       {

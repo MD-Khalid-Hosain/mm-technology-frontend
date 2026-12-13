@@ -2,6 +2,8 @@ import { cacheLife, cacheTag } from "next/cache";
 import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { categoryTree, featuredCategories } from "@/data/categories";
 import { categoryContent } from "@/data/categoryContent";
+import { devFeaturedTiles, devStoreMenuTree } from "@/lib/api/admin-dev-catalog";
+import { usesDevMock } from "@/lib/api/config";
 import { flashSaleEndsAt, products, sectionProductIds } from "@/data/products";
 import {
   findCategoryTrail,
@@ -32,6 +34,10 @@ export async function getCategoryTree(): Promise<Category[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  // Development: follow the admin's category order, names and hidden flags at once.
+  if (usesDevMock("admin")) {
+    return devStoreMenuTree(new Set(flattenCategories(categoryTree).map((c) => c.path)));
+  }
   return categoryTree;
 }
 
@@ -39,6 +45,11 @@ export async function getFeaturedCategories(): Promise<FeaturedCategory[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  // Development: follow the admin's Home page tiles (order, icons, names) so changes show at once.
+  // Only tiles whose page exists in the store's sample tree are kept, so every link works.
+  if (usesDevMock("admin")) {
+    return devFeaturedTiles().filter((tile) => findCategoryTrailByPath(categoryTree, tile.path.split("/")));
+  }
   return featuredCategories.flatMap((featured) => {
     const trail = findCategoryTrail(categoryTree, featured.slug);
     return trail ? [{ ...featured, path: trail[trail.length - 1].path }] : [];

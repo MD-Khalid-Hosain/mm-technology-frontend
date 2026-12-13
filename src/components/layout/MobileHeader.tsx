@@ -10,7 +10,7 @@ import { ShopCountBadge } from "@/components/product/ShopButtons";
 import { BRAND_LOGO_HEIGHT, BRAND_LOGO_SRC, BRAND_LOGO_WIDTH } from "@/lib/site";
 
 const iconButton =
-  "relative flex h-10 w-10 items-center justify-center rounded text-navy hover:bg-background";
+  "relative flex h-10 w-10 items-center justify-center rounded text-white hover:bg-white/10";
 
 export function MobileHeader() {
   const [searchRequested, setSearchRequested] = useState(false);
@@ -70,6 +70,7 @@ export function MobileHeader() {
 
       {searchOpen && (
         <SearchForm
+          variant="icon"
           autoFocus
           className="animate-drop-in shadow-sm motion-reduce:animate-none"
           onSubmitted={() => setSearchRequested(false)}

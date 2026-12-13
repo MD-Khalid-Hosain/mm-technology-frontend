@@ -7,6 +7,6 @@ export const mobileQuickMenuItems = [
   { id: "latest", label: "Latest Products", href: "/#latest-products" },
   { id: "offers", label: "Offers & Deals", href: "/#flash-sale" },
   { id: "store", label: "Find Store", href: "#" },
-  { id: "tools", label: "Tools", href: "#" },
+  { id: "special-offer", label: "Special Offer", href: "#" },
   { id: "blog", label: "Blog", href: "#" },
 ] as const;

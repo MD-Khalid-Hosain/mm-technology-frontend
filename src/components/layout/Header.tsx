@@ -1,16 +1,11 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  GitCompare,
-  Heart,
-  Monitor,
-  Tag,
-  Wrench,
-} from "lucide-react";
+import { GitCompare, Gift, Heart, Monitor, Zap } from "lucide-react";
 import { AccountMenu, LoginLink } from "@/components/account/AccountMenu";
 import { MiniCart } from "@/components/cart/MiniCart";
 import { Container } from "@/components/ui/Container";
+import { HeaderLinkText, headerIconClass, headerLinkClass } from "@/components/layout/header-link";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { SearchForm } from "@/components/layout/SearchForm";
 import { ShopCountBadge } from "@/components/product/ShopButtons";
@@ -18,18 +13,23 @@ import { BRAND_LOGO_HEIGHT, BRAND_LOGO_SRC, BRAND_LOGO_WIDTH } from "@/lib/site"
 
 /* Desktop header from xl (1280px); below that MobileHeader + drawers are used. */
 
-const pill =
-  "flex h-10 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-xs font-bold uppercase tracking-[0.06em] whitespace-nowrap text-white transition-colors hover:bg-primary/90";
-
-const headerActions = [
-  { label: "Offers", href: "#", icon: Tag },
-  { label: "Tools", href: "#", icon: Wrench },
-  { label: "PC Builder", href: "/pc-builder", icon: Monitor },
+/* Two-line links: orange icon, white title, grey subtitle. */
+const headerLinks = [
+  { title: "Offers", subtitle: "Latest Offers", href: "#", icon: Gift, blink: false },
+  { title: "Special Offer", subtitle: "Special Deals", href: "#", icon: Zap, blink: true },
 ] as const;
+
+/* PC Builder stands out as a blue gradient button (both ends keep AA contrast with white text). */
+const pcBuilderButton =
+  "flex h-11 shrink-0 items-center gap-2 rounded-md bg-linear-to-r from-primary to-[#3740c0] px-5 text-sm font-bold whitespace-nowrap text-white shadow-sm transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+
+/* White icon buttons (compare, wishlist, cart) with orange count badges. */
+const iconLink =
+  "relative flex h-10 w-10 items-center justify-center rounded-md text-white transition-colors hover:bg-white/10 hover:text-brand-orange focus-visible:outline-2 focus-visible:outline-white";
 
 export function Header() {
   return (
-    <header className="border-b border-border bg-white text-foreground">
+    <header className="border-b border-white/10 bg-header text-white">
       <Container className="py-2.5">
         <MobileHeader />
         <DesktopHeaderBar />
@@ -53,31 +53,36 @@ function DesktopHeaderBar() {
         />
       </Link>
 
-      <div className="min-w-0 flex-1 px-1">
-        <SearchForm />
+      <div className="min-w-0 flex-1 px-2">
+        <SearchForm variant="icon" />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5">
-        {headerActions.map(({ label, href, icon: Icon }) => (
-          <Link key={label} href={href} className={pill}>
-            <Icon className="h-4 w-4 shrink-0" strokeWidth={2.1} aria-hidden />
-            {label}
+      <div className="flex shrink-0 items-center gap-1">
+        {headerLinks.map(({ title, subtitle, href, icon: Icon, blink }) => (
+          <Link key={title} href={href} className={headerLinkClass}>
+            <Icon
+              className={`${headerIconClass} ${blink ? "fill-current animate-offer-blink motion-reduce:animate-none" : ""}`}
+              strokeWidth={2}
+              aria-hidden
+            />
+            <HeaderLinkText title={title} subtitle={subtitle} />
           </Link>
         ))}
-        <UtilityIconRail />
-        {/* The session cookie is request data: guests see "Login" straight away. */}
-        <Suspense fallback={<LoginLink pillClass={pill} />}>
-          <AccountMenu pillClass={pill} />
+        <Link href="/pc-builder" className={`${pcBuilderButton} mx-1.5`}>
+          <Monitor className="h-4 w-4 shrink-0" strokeWidth={2.1} aria-hidden />
+          PC Builder
+        </Link>
+        <UtilityIcons />
+        {/* The session cookie is request data: guests see "Account · Register or Login" straight away. */}
+        <Suspense fallback={<LoginLink />}>
+          <AccountMenu />
         </Suspense>
       </div>
     </div>
   );
 }
 
-const railLink =
-  "relative flex h-full w-12 items-center justify-center transition-colors hover:bg-background hover:text-primary";
-
-function UtilityIconRail() {
+function UtilityIcons() {
   const items = [
     { label: "Compare", href: "#", icon: GitCompare, badge: "compare" },
     { label: "Wishlist", href: "#", icon: Heart, badge: "wishlist" },
@@ -85,16 +90,16 @@ function UtilityIconRail() {
 
   // No overflow-hidden here: the mini cart drops out of the last item.
   return (
-    <ul className="flex h-10 rounded-md border border-border bg-white text-navy" aria-label="Quick links">
-      {items.map(({ label, href, icon: Icon, badge }, index) => (
-        <li key={label} className={index > 0 ? "border-l border-border" : ""}>
-          <Link href={href} className={`${railLink} ${index === 0 ? "rounded-l-md" : ""}`} aria-label={label}>
-            <Icon className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
-            <ShopCountBadge kind={badge} className="right-1.5 top-1" />
+    <ul className="flex items-center" aria-label="Quick links">
+      {items.map(({ label, href, icon: Icon, badge }) => (
+        <li key={label}>
+          <Link href={href} className={iconLink} aria-label={label}>
+            <Icon className="h-[22px] w-[22px]" strokeWidth={1.9} aria-hidden />
+            <ShopCountBadge kind={badge} className="right-0.5 top-0.5" />
           </Link>
         </li>
       ))}
-      <MiniCart linkClassName={`${railLink} rounded-r-md`} />
+      <MiniCart linkClassName={iconLink} />
     </ul>
   );
 }

@@ -7,7 +7,7 @@ import { categoryHref } from "@/lib/catalog";
 
 export function CategorySection({ categories }: { categories: FeaturedCategory[] }) {
   return (
-    <section aria-labelledby="featured-categories-title" className="py-3 md:py-5">
+    <section aria-labelledby="featured-categories-title" className="my-3 border-y border-border bg-white py-4 md:my-5 md:py-6">
       <Container>
         <SectionHeader
           title="Featured Categories"
@@ -21,10 +21,14 @@ export function CategorySection({ categories }: { categories: FeaturedCategory[]
             <li key={category.slug} className="min-w-0">
               <Link
                 href={categoryHref(category)}
-                className="flex aspect-square h-full flex-col items-center justify-center rounded border border-border bg-white px-1 py-2 text-center shadow-sm transition hover:border-primary/40 hover:shadow lg:aspect-auto lg:py-3"
+                className="group flex aspect-square h-full flex-col items-center justify-center rounded-md border border-border bg-white px-1 py-1.5 text-center transition hover:border-primary/50 hover:shadow-md lg:aspect-auto lg:py-4"
               >
-                <CategoryIcon name={category.icon} className="h-6 w-6 lg:h-7 lg:w-7" />
-                <span className="mt-1.5 line-clamp-2 text-[11px] font-medium leading-tight text-foreground sm:text-xs lg:mt-2 lg:text-sm">
+                <CategoryIcon
+                  name={category.icon}
+                  strokeWidth={1.35}
+                  className="h-8 w-8 transition-transform group-hover:scale-110 motion-reduce:transition-none sm:h-9 sm:w-9 lg:h-12 lg:w-12"
+                />
+                <span className="mt-1.5 line-clamp-2 text-[11px] font-medium leading-tight text-black sm:text-xs lg:mt-2.5 lg:text-sm">
                   {category.name}
                 </span>
               </Link>

@@ -42,7 +42,7 @@ Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B4 → B5 → B6 → F3 
   - `422`: `{ "message": "...", "errors": { "<request_key>": ["first message shown to the user"] } }`.
   - `429`: `{ "message": "..." }`.
   The frontend shows `message` and the first `errors` entry **verbatim**, so write them for customers.
-- **Rich text** (product `description`, `seoContent`): HTML from the admin editor. Clean it on save with
+- **Rich text** (product `description` and `seoContent`, category `description` and `seoContent`): HTML from the admin editor. Clean it on save with
   HTMLPurifier (`mews/purifier`) allowing only: p, br, h2, h3, h4, strong, em, u, s, ul, ol, li, blockquote,
   hr, and a[href] with http, https, mailto or tel links or a path starting with "/". Store and return it as a string.
 - **Phone numbers:** stored normalised as `01XXXXXXXXX` (11 digits, `^01[3-9]\d{8}$`); accept
@@ -90,15 +90,28 @@ Shapes to support: Category, FeaturedCategory (docs/frontend/types/category.ts) 
 SpecGroup, ProductFaq, ContentSection (docs/frontend/types/product.ts).
 
 Tables (adjust names if you have a better convention, keep the meaning):
-- categories: id, parent_id, slug (unique across ALL categories), name, description (nullable),
-  icon (nullable, one of the CategoryIconName values), is_featured, featured_order, sort_order, is_active.
+- categories: id, parent_id, slug (unique across ALL categories), name, description (longtext, top SEO
+  text: rich text HTML shown under the page title, nullable),
+  icon (nullable, one of the CategoryIconName values), is_featured, featured_order, sort_order, is_active,
+  seo_content (longtext, bottom SEO text: rich text HTML below the products, nullable), meta_title (varchar 120, nullable),
+  meta_description (varchar 320, nullable), timestamps. At most 4 levels deep.
   The storefront URL is the slug path from the root, e.g. "components/ssd": store it as `path`
   and keep it updated when a category or its parent changes.
-- category_content_sections: category_id, heading, paragraphs (json array of strings), sort_order (SEO text).
-- brands: id, name, slug.
+- brands: id, name (unique), slug (unique), timestamps.
+  (No category_content_sections table: category SEO text is the seo_content column.)
 - products: id, slug (unique), name, brand_id, category_id (most specific category), price, original_price,
-  stock_status (in_stock | out_of_stock | pre_order | upcoming), stock_quantity, code, sku, model, warranty,
-  promo_label, highlights (json array of strings), rating_average, rating_count, is_active, timestamps.
+  stock_status (in_stock | out_of_stock | pre_order | upcoming), stock_quantity, number (unsigned int,
+  unique), code (varchar 20, unique: the Product ID), sku (varchar 60, unique), model, warranty,
+  promo_label (offer badge text, varchar 40), highlights (json array of strings), rating_average, rating_count, is_active, timestamps.
+- Product ID and SKU are automatic (same rules as docs/frontend/lib/product-codes.ts):
+  - On create, give the product the next running `number`, starting at 1001, and set code = "MMT" + number
+    (MMT1001, MMT1002, …). Take the number inside the insert transaction (e.g. lock a counter row or
+    use max(number)+1 with a unique index and retry) so two admins saving at once never get the same one.
+    Numbers are never reused, even after a delete, and code never changes on update.
+  - sku: when the request leaves it empty, generate <CATEGORY>-<BRAND>-<number>: CATEGORY = first 3
+    letters/digits of the product's top-level category slug, BRAND = first 4 letters/digits of the brand
+    name, both upper case (non letters/digits removed), e.g. LAP-ASUS-1001, COM-GIGA-1003. A SKU typed
+    by the admin is kept as entered. The seeder keeps the codes and SKUs in src/data/products.ts.
 - product_images: product_id, path, sort_order (first image = main `image`, the rest = `gallery`).
 - product_attributes: product_id, key (^[a-z][a-z0-9_]{0,30}$, e.g. processor, memory, storage,
   graphics, cores, threads, socket, chipset, memory_type, memory_support), value (display text,
@@ -136,12 +149,17 @@ return them unchanged), metaTitle and metaDescription (plain text, placeholders 
 Listing cards use the same resource; you may leave out specifications/description/faqs/gallery there.
 
 Endpoints:
-- GET /api/categories → { data: Category[] } full active tree (id, slug, path, name, children).
+- GET /api/categories → { data: Category[] } full active tree (id, slug, path, name, children), every
+  level in sort_order (the admin's order; the store's category bar and mobile menu show them in this
+  order). Hidden
+  categories (is_active = 0) and everything below them are left out here, in /featured and in /resolve.
 - GET /api/categories/featured → { data: FeaturedCategory[] } (slug, path, name, icon), by featured_order.
 - GET /api/products/sections/{section} → { data: Product[] } for featured | latest | best-selling | flash.
 - GET /api/flash-sale → { endsAt, products: Product[] }.
 - GET /api/resolve?path=monitor/gaming-monitor →
-    { type: "category", category: Category (+ description, seoContent: [{heading, paragraphs}]),
+    { type: "category", category: Category (+ description (top SEO text) and seoContent (bottom SEO text),
+      both rich text HTML strings, metaTitle,
+      metaDescription; placeholders {name} {count} {min_price} {max_price} {year} returned unchanged),
       trail: Category[] (root → this category), stats: { count, minPrice, maxPrice } }
   | { type: "product", product: Product }   | 404.
   A full category path wins; a single segment that is not a category is looked up as a product slug.
@@ -408,7 +426,7 @@ Seeder: one super admin from env (ADMIN_EMAIL, ADMIN_PASSWORD). Feature tests fo
 ```text
 Follow docs/frontend/backend-prompts.md "Ground rules". Admin endpoints under /api/admin, all requiring
 an admin token and a permission per action. Build them one module at a time, each with tests:
-1. Categories: tree CRUD, reorder, featured flag, SEO content sections.
+1. Categories and brands: build exactly the contract in "B10.1 · Admin categories & brands API" below.
 2. Products: build exactly the contract in "B10.2 · Admin products API" below (the admin screens use it).
 3. Orders: list/filter, detail, change status (pending → processing → shipped → delivered, or cancelled
    with stock and points returned), payment status, internal notes; customer SMS on status change.
@@ -418,6 +436,68 @@ an admin token and a permission per action. Build them one module at a time, eac
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
 Whenever catalogue data changes, call the frontend revalidation webhook
 (POST FRONTEND_URL/api/revalidate with a shared secret and the changed tags) from a queued job.
+```
+
+## B10.1 · Admin categories & brands API
+
+The admin Categories and Brands screens (A2) are built against this contract. The frontend code is
+`src/lib/api/admin-catalog.ts`; shapes are in `docs/frontend/types/admin-catalog.ts`.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Admin categories and brands API for the A2 screens.
+Shapes: AdminCategoryNode, AdminCategory, AdminFeaturedCategory, AdminBrand in
+docs/frontend/types/admin-catalog.ts (camelCase response keys). All routes need an admin token (B9) and
+a catalog permission. Ids are strings.
+
+Categories
+- GET /api/admin/categories → { data: AdminCategoryNode[] } the whole tree, hidden categories included,
+  children in sort_order. productCount = products assigned directly; totalProductCount = this category
+  and all descendants. The product form also uses this (its category list).
+- GET /api/admin/categories/{id} → { data: AdminCategory } | 404. description, seoContent, metaTitle,
+  metaDescription are "" when empty (never null); childCount = direct children; stats = { count, minPrice,
+  maxPrice } of active products in the category and its descendants (same numbers as /api/resolve).
+- POST /api/admin/categories (JSON) → 201 { data: AdminCategory } | 422
+- PUT /api/admin/categories/{id} (JSON) → 200 { data: AdminCategory } | 404 | 422
+  Fields: name (required, max 80), slug (required, max 120, ^[a-z0-9]+(?:-[a-z0-9]+)*$, unique across
+  all categories), parent_id (null = top level; must exist; not the category itself or a descendant;
+  the result may not be deeper than 4 levels), description (top SEO text: rich text, max 10000, cleaned
+  as in "Rich text"; "" when empty), seo_content (bottom SEO text: rich text, max 30000, cleaned as in
+  "Rich text"), meta_title (max 120, no < or >), meta_description (max 320,
+  no < or >), is_active (bool), is_featured (bool), icon (CategoryIconName or null; required when
+  is_featured). A new or moved category goes last among its new siblings; a newly featured one goes last
+  among the home page tiles. When slug or parent changes, update `path` for it and all descendants.
+  422 messages (use these wordings):
+    slug taken → "Another category already uses this URL."
+    top-level slug reserved (B1 list) → "This URL is reserved for a store page. Choose another."
+    top-level slug equals a product slug → "A product already uses this URL. Choose another."
+    parent is itself / a descendant → "A category can't be moved inside itself or one of its sub-categories."
+    too deep → "Categories can be at most 4 levels deep."
+    featured without icon → "Choose an icon for the home page tile."
+- DELETE /api/admin/categories/{id} → 204 | 404 | 409 { message } when it has sub-categories or products:
+  "Move or delete its 3 sub-categories and 12 products first." (only the parts that apply, singular for 1).
+- POST /api/admin/categories/reorder JSON { parent_id: string|null, ids: string[] } → 204. ids must be
+  exactly the current children of parent_id (else 422); sets sort_order to the array order.
+- GET /api/admin/categories/featured → { data: AdminFeaturedCategory[] } featured categories by
+  featured_order (hidden ones included, with isActive false).
+- PUT /api/admin/categories/featured JSON { ids: string[] } → 204. Sets featured_order to the array order;
+  featured categories missing from ids get is_featured = 0.
+
+Brands
+- GET /api/admin/brands?q=&sort=name|-name|products|-products&page=&per_page=10|20|50|100
+  → { data: AdminBrand[], meta: { total, page, perPage, pageCount } }. q: every word in name or slug.
+  Default sort name. productCount = products with this brand. (?all=1 keeps returning [{ id, name }].)
+- POST /api/admin/brands JSON { name, slug } → 201 { data: AdminBrand } | 422
+- PUT /api/admin/brands/{id} JSON { name, slug } → 200 { data: AdminBrand } | 404 | 422
+  name required, max 60, unique (case-insensitive) → "Another brand already has this name."
+  slug required, same pattern as categories, unique → "Another brand already uses this URL name."
+  The slug is the value in brand filter links (?brand=asus): keep it equal to what listing facets use.
+- DELETE /api/admin/brands/{id} → 204 | 404 | 409 { message: "12 products use this brand. Move them to
+  another brand first." }
+
+After every change, queue the revalidation webhook with the tag "catalog".
+Feature tests: tree shape and counts, create/update with every 422 message above, path update of
+descendants on move, delete conflicts, reorder, featured order, brand list search/sort/pagination,
+permission checks.
 ```
 
 ## B10.2 · Admin products API
@@ -449,8 +529,9 @@ New table spec_templates: id, name, category_slugs (json array), groups (json:
   Fields: name (required, max 200), slug (required, ^[a-z0-9]+(?:-[a-z0-9]+)*$, unique, not a
   top-level category slug or a reserved word from B1), brand_id, category_id (required, must exist),
   price (integer ≥ 1), original_price (integer ≥ price), stock_status (in_stock | out_of_stock |
-  pre_order | upcoming), stock_quantity (empty = null, else integer ≥ 0), code (max 40), sku (max 60,
-  unique when present), model (max 120), warranty (max 60), promo_label (max 80), is_active (1|0),
+  pre_order | upcoming), stock_quantity (empty = null, else integer ≥ 0), sku (max 60, unique; empty =
+  generate as in B1 → "Another product already uses this SKU."), no `code` field (the Product ID is
+  assigned on create and returned in AdminProduct.code; ignore a code sent by a client), model (max 120), warranty (max 60), promo_label (offer badge, max 40), is_active (1|0),
   description (rich text HTML, may be empty, max 60000 characters), seo_content (rich text HTML with
   placeholders, may be empty, max 20000 characters), both cleaned as in "Rich text" above,
   meta_title (plain text, may be empty, max 120, no < or >), meta_description (plain text, may be empty,
@@ -478,7 +559,7 @@ New table spec_templates: id, name, category_slugs (json array), groups (json:
   (max 200), stock_status? (required for stock) } → { updated: number }.
   Deleting keeps order history intact (order lines store their own name, price and image).
 - GET /api/admin/brands?all=1 → { data: [{ id, name }] } sorted by name.
-- GET /api/admin/categories → { data: Category[] } full tree including inactive categories.
+- GET /api/admin/categories → see B10.1 (AdminCategoryNode tree, inactive included).
 - GET /api/admin/spec-templates → { data: SpecTemplate[] } (id as string, categorySlugs, groups).
 After every create, update or bulk change, queue the revalidation webhook with the tag "catalog".
 Feature tests: list filters/sort/pagination, create with images and specs, update with reordered
@@ -501,5 +582,5 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 These are linked or planned but not designed yet, so their backend steps are not included:
 forgot / reset password (the login page links to /forgot-password, which has no page), notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
-wishlist and compare sync to the account, and the admin screens after Products (A2–A8). Design each one first,
+wishlist and compare sync to the account, and the admin screens after Categories & Brands (A3–A8). Design each one first,
 then write its backend prompt in the same style.

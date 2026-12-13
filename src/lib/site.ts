@@ -7,10 +7,10 @@ export const siteContact = {
   address: "Dhaka, Bangladesh",
 } as const;
 
-/** Official MM Technology logo (use object-contain; do not stretch). Intrinsic 1024×289. */
-export const BRAND_LOGO_SRC = "/images/mm-technology-logo.png";
+/** Official MM Technology logo, transparent PNG (use object-contain; do not stretch). Intrinsic 1024×274. */
+export const BRAND_LOGO_SRC = "/images/mm-technology-logo-2026.png";
 export const BRAND_LOGO_WIDTH = 1024;
-export const BRAND_LOGO_HEIGHT = 289;
+export const BRAND_LOGO_HEIGHT = 274;
 
 /*
  * EMI estimate on the product page: lowest monthly amount over the longest

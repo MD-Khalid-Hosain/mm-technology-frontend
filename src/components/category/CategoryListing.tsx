@@ -21,16 +21,19 @@ export async function CategoryListing({
   slug,
   basePath,
   searchParams,
+  footer,
 }: {
   slug: string;
   basePath: string;
   searchParams: SearchParams;
+  /** Below the pagination, in the product column (the bottom SEO text). */
+  footer?: ReactNode;
 }) {
   const query = parseListingQuery(await searchParams);
   const listing = await getCategoryListing(slug, query);
 
   return (
-    <ListingLayout listing={listing} query={query} basePath={basePath}>
+    <ListingLayout listing={listing} query={query} basePath={basePath} footer={footer}>
       <ProductGrid products={listing.products} layout="sidebar" variant="listing" />
     </ListingLayout>
   );
@@ -48,6 +51,7 @@ export function ListingLayout({
   fixedParams,
   notice,
   emptyTitle = "No products match these filters",
+  footer,
   children,
 }: {
   listing: ProductListing;
@@ -57,6 +61,8 @@ export function ListingLayout({
   /** Shown above the toolbar, e.g. the PC Builder compatibility note. */
   notice?: ReactNode;
   emptyTitle?: string;
+  /** Below the pagination, in the product column (beside the filters from lg). */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const effectiveQuery = { ...query, page: listing.page };
@@ -111,6 +117,8 @@ export function ListingLayout({
               />
             </div>
           )}
+
+          {footer}
         </div>
       </div>
 
@@ -123,13 +131,15 @@ export function ListingLayout({
   );
 }
 
-export function CategoryListingSkeleton() {
+/** `footer`: the same content as CategoryListing's, so it is in the page before the products load. */
+export function CategoryListingSkeleton({ footer }: { footer?: ReactNode } = {}) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:gap-5">
       <div className="hidden h-[520px] animate-pulse rounded-md border border-border bg-white motion-reduce:animate-none lg:block" />
-      <div>
+      <div className="min-w-0">
         <div className="mb-3 h-[66px] rounded-md border border-border bg-white" />
         <ProductGridSkeleton count={8} layout="sidebar" />
+        {footer}
       </div>
     </div>
   );

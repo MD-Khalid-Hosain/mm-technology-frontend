@@ -4,6 +4,8 @@ import { CategorySection } from "@/components/home/CategorySection";
 import { ProductCarouselSection } from "@/components/home/ProductCarouselSection";
 import { FlashSaleCountdown } from "@/components/home/FlashSaleCountdown";
 import { StoreTrustSection } from "@/components/home/StoreTrustSection";
+import { ToolsSection } from "@/components/home/ToolsSection";
+import { homeTools } from "@/data/homeTools";
 import {
   getFeaturedCategories,
   getFlashSale,
@@ -23,6 +25,7 @@ export default async function Home() {
     <>
       <h1 className="sr-only">MM Technology – Computer &amp; IT Products in Bangladesh</h1>
       <HeroSection />
+      <ToolsSection tools={homeTools} />
       <CategorySection categories={featuredCategories} />
       <ProductCarouselSection
         id="flash-sale"
