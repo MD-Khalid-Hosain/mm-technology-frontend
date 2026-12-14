@@ -113,7 +113,7 @@ export function CheckoutForm({
             <TextField id={`${id}-address`} label="Full Address" name="address" autoComplete="street-address" maxLength={200} placeholder="House, road, block / village" defaultValue={initial?.address} error={errors.address} />
           </div>
           <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm">
-            <input type="checkbox" name="saveAddress" defaultChecked={!savedAddress} className="h-4 w-4 cursor-pointer accent-primary" />
+            <input type="checkbox" name="saveAddress" defaultChecked={state.values ? state.values.saveAddress === "on" : !savedAddress} className="h-4 w-4 cursor-pointer accent-primary" />
             Save as my delivery address
           </label>
         </Section>
@@ -235,6 +235,7 @@ export function CheckoutForm({
               type="checkbox"
               name="terms"
               form={`${id}-form`}
+              defaultChecked={state.values?.terms === "on"}
               aria-invalid={errors.terms ? true : undefined}
               aria-describedby={errors.terms ? `${id}-terms-error` : undefined}
               className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"

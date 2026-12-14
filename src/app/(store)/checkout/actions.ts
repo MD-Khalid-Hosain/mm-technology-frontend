@@ -1,9 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { paymentMethods, shippingMethods } from "@/data/checkout";
 import { getCurrentSession, getSessionToken } from "@/lib/api/account";
-import { placeOrder, sanitizeItems } from "@/lib/api/cart";
+import { getCheckoutOptions, placeOrder, sanitizeItems } from "@/lib/api/cart";
 import { normalizeBdPhone } from "@/lib/validation";
 import type { DeliveryAddress } from "@/types/account";
 import type { CheckoutState } from "@/types/cart";
@@ -26,7 +25,15 @@ export async function placeOrderAction(_previous: CheckoutState, formData: FormD
   const shippingMethod = text("shippingMethod", 40);
   const paymentMethod = text("paymentMethod", 40);
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
-  const values = { ...address, shippingMethod, paymentMethod, note };
+  // Checkboxes too: React resets the form after the action, so they come back from `values`.
+  const values = {
+    ...address,
+    shippingMethod,
+    paymentMethod,
+    note,
+    terms: formData.get("terms") === "on" ? "on" : "",
+    saveAddress: formData.get("saveAddress") === "on" ? "on" : "",
+  };
 
   let items: unknown = [];
   try {
@@ -39,6 +46,7 @@ export async function placeOrderAction(_previous: CheckoutState, formData: FormD
     return { error: "Your cart is empty.", values };
   }
 
+  const { shippingMethods, paymentMethods } = await getCheckoutOptions();
   const phone = normalizeBdPhone(address.phone);
   const fieldErrors: CheckoutState["fieldErrors"] = {};
   if (address.name.length < 2) fieldErrors.name = "Enter the receiver's full name.";

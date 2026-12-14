@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout/CheckoutForm";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
-import { paymentMethods, shippingMethods } from "@/data/checkout";
 import { getAccountOverview, requireSession } from "@/lib/api/account";
+import { getCheckoutOptions } from "@/lib/api/cart";
 import { pageTitleClass } from "@/lib/typography";
 
 export const metadata: Metadata = {
@@ -27,7 +27,10 @@ export default function CheckoutPage() {
 /** Checkout needs an account (saved address, reward points, order history). */
 async function Checkout() {
   const { token, session } = await requireSession("/checkout");
-  const overview = await getAccountOverview(token, session);
+  const [overview, { shippingMethods, paymentMethods }] = await Promise.all([
+    getAccountOverview(token, session),
+    getCheckoutOptions(),
+  ]);
   return (
     <CheckoutForm
       customer={session.customer}

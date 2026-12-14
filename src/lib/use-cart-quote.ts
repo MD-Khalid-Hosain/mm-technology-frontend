@@ -60,11 +60,17 @@ export function useCartQuote({ enabled = true, shippingMethod = null }: { enable
           return response.json() as Promise<CartQuote>;
         })
         .then((quote) => {
-          // Products the store no longer has (deleted, or ids from an older catalogue) come back
-          // without a line: take them out of the cart so it doesn't stay blocked.
-          const known = new Set(quote.lines.map((line) => line.productId));
+          // Keep the browser's cart in step with what the server will sell:
+          // - products it no longer has (deleted, or ids from an older catalogue) come back without a
+          //   line: take them out so the cart doesn't stay blocked;
+          // - a quantity above the stock comes back lowered: store that, so checkout sends it.
+          const lines = new Map(quote.lines.map((line) => [line.productId, line]));
           const sent = (JSON.parse(body) as { items: CartItemInput[] }).items;
-          sent.filter((item) => !known.has(item.productId)).forEach((item) => shopActions.removeFromCart(item.productId));
+          for (const item of sent) {
+            const line = lines.get(item.productId);
+            if (!line) shopActions.removeFromCart(item.productId);
+            else if (line.quantity < item.quantity) shopActions.setQuantity(item.productId, line.quantity);
+          }
           cache.set(body, { quote, at: Date.now() });
           setFailed(null);
           setLast({ body, quote });

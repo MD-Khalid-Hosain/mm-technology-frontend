@@ -1,3 +1,4 @@
+import { cacheLife } from "next/cache";
 import { apiBase } from "@/lib/api/config";
 import { promoRules, paymentMethods, shippingMethods } from "@/data/checkout";
 import { products } from "@/data/products";
@@ -5,12 +6,13 @@ import { devStore } from "@/lib/api/account";
 import { CART_MAX_QUANTITY, REWARD_POINT_VALUE } from "@/lib/site";
 import { formatBdt } from "@/lib/format";
 import type { AccountSession, DeliveryAddress, OrderDetail } from "@/types/account";
-import type { CartItemInput, CartLine, CartQuote, CartQuoteRequest } from "@/types/cart";
+import type { CartItemInput, CartLine, CartQuote, CartQuoteRequest, PaymentMethod, ShippingMethod } from "@/types/cart";
 
 /*
  * Cart pricing and orders. Prices, promo codes and reward points are always
  * decided here (the browser only sends product ids and quantities).
  * Laravel equivalents:
+ *   GET  /api/checkout/options → { shipping_methods, payment_methods }
  *   POST /api/cart/quote   { items: [{ product_id, quantity }], promo_code, reward_points, shipping_method }
  *                          → CartQuote (same shape and camelCase keys as the TS type)   (Bearer token optional: reward points)
  *   POST /api/orders       { items, promo_code, reward_points, shipping_method, payment_method,
@@ -18,6 +20,24 @@ import type { CartItemInput, CartLine, CartQuote, CartQuoteRequest } from "@/typ
  *                          → { order: { number }, payment_url? }   | 422 { message, errors }
  *   GET  /api/orders/{number} → OrderDetail
  */
+
+export type CheckoutOptions = { shippingMethods: ShippingMethod[]; paymentMethods: PaymentMethod[] };
+
+/** Delivery and payment methods shown at checkout (Laravel while feature "cart" is on). */
+export async function getCheckoutOptions(): Promise<CheckoutOptions> {
+  "use cache";
+  cacheLife("minutes");
+  const baseUrl = apiBase("cart");
+  if (baseUrl) {
+    const response = await fetch(`${baseUrl}/api/checkout/options`, { headers: { Accept: "application/json" } });
+    if (!response.ok) {
+      throw new Error(`GET /api/checkout/options failed with status ${response.status}`);
+    }
+    const data = (await response.json()) as { shipping_methods: ShippingMethod[]; payment_methods: PaymentMethod[] };
+    return { shippingMethods: data.shipping_methods, paymentMethods: data.payment_methods };
+  }
+  return { shippingMethods, paymentMethods };
+}
 
 const MAX_LINES = 50;
 const ORDERABLE = new Set(["in_stock", "pre_order"]);
