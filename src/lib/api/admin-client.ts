@@ -9,6 +9,8 @@ export const adminBaseUrl = () => apiBase("admin");
 
 export class AdminApiError extends Error {}
 
+export const FORBIDDEN_MESSAGE = "Your account doesn't have permission to do this. Ask a super admin for access.";
+
 export async function adminFetch(token: string, path: string, init: RequestInit = {}): Promise<Response> {
   const response = await fetch(`${adminBaseUrl()}${path}`, {
     ...init,
@@ -17,6 +19,10 @@ export async function adminFetch(token: string, path: string, init: RequestInit 
   });
   if (response.status === 401) {
     throw new AdminApiError("Your admin session has expired. Please sign in again.");
+  }
+  if (response.status === 403) {
+    // Signed in, but the role lacks this permission (e.g. staff can view the catalogue, not change it).
+    throw new AdminApiError(FORBIDDEN_MESSAGE);
   }
   return response;
 }

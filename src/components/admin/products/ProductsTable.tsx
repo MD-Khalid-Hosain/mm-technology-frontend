@@ -108,7 +108,7 @@ export function ProductsTable({
     startTransition(async () => {
       const result = await bulkProducts(request);
       if (result.ok) {
-        toast.success(result.message);
+        toast.success(result.message, result.detail);
         // The action calls updateTag, which re-renders this list with fresh data.
         done?.();
       } else {

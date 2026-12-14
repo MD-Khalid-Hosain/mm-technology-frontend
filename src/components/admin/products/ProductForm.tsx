@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ExternalLink, Save, Sparkles, Trash2 } from "lucide-react";
 import { bulkProducts, saveProduct } from "@/app/admin/(panel)/products/actions";
@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/admin/ui/ConfirmDialog";
 import { Checkbox, Select, Switch, Textarea, TextInput } from "@/components/admin/ui/fields";
 import { ImageUploader, type UploadImage } from "@/components/admin/ui/ImageUploader";
 import { RichTextEditor } from "@/components/admin/ui/RichTextEditor";
+import { SearchableSelect } from "@/components/admin/ui/SearchableSelect";
 import { useToast } from "@/components/admin/ui/Toast";
 import { cx } from "@/components/admin/ui/cx";
 import { MAX_IMAGE_MB, MAX_PRODUCT_IMAGES, PRODUCT_SECTIONS, slugify } from "@/lib/admin-product-fields";
@@ -50,13 +51,12 @@ const dateTime = new Intl.DateTimeFormat("en-GB", {
 /** Mobile order of the cards (one column); from xl the two columns keep DOM order. */
 const ORDER = ["", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6", "order-7", "order-8", "order-9", "order-10", "order-11", "order-12"];
 
-/** Uncontrolled fields the search preview needs, read from the form as it changes. */
+/** Fields the search preview needs. Brand is set by its dropdown; the rest are read from the form as it changes. */
 type ListingFields = { brandId: string; warranty: string; stockStatus: AdminProduct["stockStatus"]; highlights: string };
 
-function readListingFields(form: HTMLFormElement): ListingFields {
+function readListingFields(form: HTMLFormElement): Omit<ListingFields, "brandId"> {
   const value = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "";
   return {
-    brandId: value("brand_id"),
     warranty: value("warranty"),
     stockStatus: (value("stock_status") || "in_stock") as ListingFields["stockStatus"],
     highlights: value("highlights_text"),
@@ -110,6 +110,8 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
 
   const effectiveSlug = slugEdited ? slug : slugify(name);
   const category = categories.find((c) => c.id === categoryId);
+  const categoryOptions = useMemo(() => categories.map((c) => ({ value: c.id, label: c.label })), [categories]);
+  const brandOptions = useMemo(() => brands.map((brand) => ({ value: brand.id, label: brand.name })), [brands]);
   const errors = state.errors ?? {};
 
   const priceNumber = Number(price.replace(/,/g, ""));
@@ -232,7 +234,8 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
       onSubmit={onSubmit}
       onChange={(event) => {
         setDirty(true);
-        setListing(readListingFields(event.currentTarget));
+        const fields = readListingFields(event.currentTarget);
+        setListing((current) => ({ ...current, ...fields }));
       }}
       noValidate
     >
@@ -294,25 +297,30 @@ export function ProductForm({ product, brands, categories, templates }: Props) {
                 }
               />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Select
+                <SearchableSelect
                   id="brand_id"
                   name="brand_id"
                   label="Brand"
                   required
                   placeholder="Select a brand"
-                  defaultValue={product?.brandId ?? ""}
-                  options={brands.map((brand) => ({ value: brand.id, label: brand.name }))}
+                  searchPlaceholder="Search brands…"
+                  emptyText="No brand matches"
+                  value={listing.brandId}
+                  onChange={change((brandId: string) => setListing((current) => ({ ...current, brandId })))}
+                  options={brandOptions}
                   error={errors.brand_id}
                 />
-                <Select
+                <SearchableSelect
                   id="category_id"
                   name="category_id"
                   label="Category"
                   required
                   placeholder="Select a category"
+                  searchPlaceholder="Search categories…"
+                  emptyText="No category matches"
                   value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                  options={categories.map((c) => ({ value: c.id, label: c.label }))}
+                  onChange={change(setCategoryId)}
+                  options={categoryOptions}
                   error={errors.category_id}
                   hint="Choose the most specific category."
                 />

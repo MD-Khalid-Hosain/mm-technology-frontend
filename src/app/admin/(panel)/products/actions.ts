@@ -40,7 +40,9 @@ export async function saveProduct(
 const STOCK: StockStatus[] = ["in_stock", "out_of_stock", "pre_order", "upcoming"];
 
 /** Delete, publish, unpublish or set stock for several products from the list. */
-export async function bulkProducts(request: BulkProductAction): Promise<{ ok: boolean; message: string }> {
+export async function bulkProducts(
+  request: BulkProductAction,
+): Promise<{ ok: boolean; message: string; detail?: string }> {
   const { token } = await requireAdmin("/admin/products");
 
   const ids = Array.isArray(request.ids) ? request.ids.filter((id) => typeof id === "string").slice(0, 200) : [];
@@ -55,6 +57,19 @@ export async function bulkProducts(request: BulkProductAction): Promise<{ ok: bo
   try {
     const updated = await bulkUpdateAdminProducts(token, { ...request, ids });
     updateTag(CATALOG_CACHE_TAG);
+    if (request.action === "publish" && updated < ids.length) {
+      // Laravel leaves products without images as drafts (a published product needs an image).
+      const skipped = ids.length - updated;
+      const noImage = skipped === 1 ? "1 product has no image" : `${skipped} products have no image`;
+      if (updated === 0) {
+        return { ok: false, message: `${noImage}. Add an image before publishing.` };
+      }
+      return {
+        ok: true,
+        message: `${updated} of ${ids.length} products published`,
+        detail: `${noImage} and stayed a draft. Add an image, then publish ${skipped === 1 ? "it" : "them"}.`,
+      };
+    }
     const noun = updated === 1 ? "product" : "products";
     const verb = { delete: "deleted", publish: "published", unpublish: "moved to drafts", stock: "updated" }[request.action];
     return { ok: true, message: `${updated} ${noun} ${verb}` };

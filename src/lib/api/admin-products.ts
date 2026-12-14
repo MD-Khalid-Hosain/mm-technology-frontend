@@ -40,12 +40,13 @@ import type { ProductSection } from "@/types/product";
  *   POST   /api/admin/products/{id}            multipart + _method=PUT  → 200 { data: AdminProduct } | 422 | 404
  *   POST   /api/admin/products/bulk            JSON { action: delete|publish|unpublish|stock, ids: string[],
  *                                              stock_status? } → 200 { updated: number }
+ *                                              (publish skips products without images; they are not counted)
  *   GET    /api/admin/brands?all=1             → { data: [{ id, name }] }
  *   GET    /api/admin/categories               → { data: AdminCategoryNode[] } (see admin-catalog.ts)
  *   GET    /api/admin/spec-templates           → { data: SpecTemplate[] }
  *
  * Product multipart fields (snake_case): name, slug, brand_id, category_id, price, original_price,
- * stock_status, stock_quantity (empty = not tracked), code, sku, model, warranty, promo_label,
+ * stock_status, stock_quantity (empty = not tracked), sku (empty = generated), model, warranty, promo_label,
  * is_active (1|0), description and seo_content (rich text HTML, may be empty), meta_title and
  * meta_description (plain text, may be empty, placeholders allowed), and JSON strings:
  * sections, highlights, attributes, specifications, faqs, image_order. image_order lists the gallery in display order: [{ "existing": "<image id>" } |
@@ -456,6 +457,8 @@ export async function bulkUpdateAdminProducts(token: string, request: BulkProduc
   for (const id of request.ids) {
     const product = store.products.get(id);
     if (!product) continue;
+    // Like Laravel: a product without images stays a draft and is not counted.
+    if (request.action === "publish" && product.images.length === 0) continue;
     updated++;
     if (request.action === "delete") {
       store.products.delete(id);
