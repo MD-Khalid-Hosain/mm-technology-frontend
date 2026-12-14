@@ -262,7 +262,7 @@ Remove nothing; the dev mocks stay for when the features are off. Show the rewar
 and with email, wrong password, profile/address/password forms, logout, and the header account menu.
 ```
 
-## B3.1 · Forgot / reset password (SMS code)
+## B3.1 · Forgot / reset password (SMS code) ✅ done
 
 The frontend pages are built: `/forgot-password` (mobile number or email), then
 `/forgot-password/{id}` (the code, then the new password on the same page). They call the endpoints
@@ -320,7 +320,7 @@ attempts, expiry, resend wait and hourly limit, verify then reset, reset without
 the 10 minutes (410), old password stops working, new one logs in, other tokens revoked, used reset → 410.
 ```
 
-## F2.1 · Frontend: forgot password from Laravel ✅ built (waiting for B3.1)
+## F2.1 · Frontend: forgot password from Laravel ✅ done
 
 ```text
 Nothing to switch: the pages use the "auth" feature, which is already on Laravel. After B3.1, test
@@ -477,7 +477,7 @@ reward points), checkout validation, placing an order, the success page and orde
 
 ---
 
-## B7 · PC Builder
+## B7 · PC Builder ✅ done
 
 ```text
 Follow docs/frontend/backend-prompts.md "Ground rules". Types: docs/frontend/types/pc-builder.ts.
@@ -503,7 +503,7 @@ Follow docs/frontend/backend-prompts.md "Ground rules". Types: docs/frontend/typ
 Feature tests for the compatibility filters and saved builds.
 ```
 
-## F4 · Frontend: PC Builder from Laravel
+## F4 · Frontend: PC Builder from Laravel ✅ done
 
 ```text
 Turn on the "pc-builder" feature (docs/backend-prompts.md B7). Test choosing each component with
@@ -512,7 +512,7 @@ compatibility filtering, saving a build and the Saved PC Builds page.
 
 ---
 
-## B8 · Online payment
+## B8 · Online payment ✅ done
 
 ```text
 Follow docs/frontend/backend-prompts.md "Ground rules". Add online payment for payment_method "online"
@@ -526,12 +526,12 @@ be added later. Use sandbox credentials from env.
 Feature tests with a faked gateway.
 ```
 
-## F5 · Frontend: payment result
+## F5 · Frontend: payment result ✅ done (apart from the retry buttons: B8.1 / F5.1)
 
 ```text
 On /checkout/success/[number], read ?payment=success|failed|cancelled and show the right message.
-For failed or cancelled, offer "Try payment again" (Laravel endpoint returning a new payment_url) and
-"Pay with Cash on Delivery" if the backend allows switching.
+The order's paymentStatus is the source of truth ("paid" shows "Payment received." whatever ?payment
+says). Done. The "Try payment again" and "Pay with Cash on Delivery" buttons wait for B8.1 (F5.1).
 ```
 
 ---
@@ -772,7 +772,7 @@ Feature tests: list filters/sort/pagination, create with images and specs, updat
 and removed images, every 422 message above, bulk actions, permission checks.
 ```
 
-## B10.3 · Admin orders API
+## B10.3 · Admin orders API ✅ done
 
 ```text
 Follow docs/frontend/backend-prompts.md "Ground rules" and the B9/B10 admin rules (admin token,
