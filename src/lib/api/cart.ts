@@ -195,10 +195,12 @@ export async function placeOrder(token: string, session: AccountSession, input: 
     throw new Error("The Laravel API is not configured for orders (API_BASE_URL / API_FEATURES)");
   }
 
-  // Development mock: re-price on the server, then record the order on the account.
-  const quote = mockQuote(
+  // Development mock: re-price on the server (Laravel's quote while feature "cart" is on), then record
+  // the order on the account.
+  const quote = await getCartQuote(
     { items: input.items, promoCode: input.promoCode, rewardPoints: input.rewardPoints, shippingMethod: input.shippingMethod },
     session,
+    token,
   );
   if (quote.lines.length === 0) {
     return { ok: false, error: "Your cart is empty." };

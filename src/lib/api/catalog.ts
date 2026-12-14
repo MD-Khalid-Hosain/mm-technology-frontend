@@ -3,7 +3,7 @@ import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { categoryTree, featuredCategories } from "@/data/categories";
 import { categoryContent } from "@/data/categoryContent";
 import { devFeaturedTiles, devStoreMenuTree } from "@/lib/api/admin-dev-catalog";
-import { usesDevMock } from "@/lib/api/config";
+import { apiBase, usesDevMock } from "@/lib/api/config";
 import { flashSaleEndsAt, products, sectionProductIds } from "@/data/products";
 import {
   findCategoryTrail,
@@ -11,7 +11,7 @@ import {
   flattenCategories,
   stockLabels,
 } from "@/lib/catalog";
-import { facetLabel, facetValue, isFacetKey } from "@/lib/listing";
+import { facetLabel, facetValue, isFacetKey, listingQueryToSearch } from "@/lib/listing";
 import type { Category, FeaturedCategory } from "@/types/category";
 import type { Facet, ListingQuery, ProductListing } from "@/types/listing";
 import type { FlashSale, Product, ProductSection, SearchSuggestions } from "@/types/product";
@@ -19,21 +19,42 @@ import { SEARCH_SUGGESTION_LIMIT } from "@/lib/site";
 
 /*
  * Catalogue data access. Every page and layout reads data through these
- * functions only. They are backed by mock data today; to integrate the
- * Laravel REST API, replace each body with a fetch, e.g.
- *
- *   const base = apiBase("catalog"); // src/lib/api/config.ts
- *   const res = await fetch(`${base}/api/categories`);
- *   return (await res.json()).data as Category[];
- *
- * and keep the signatures. `"use cache"` keeps pages prerenderable with
- * Cache Components; tune `cacheLife` per endpoint.
+ * functions only. With feature "catalog" on (src/lib/api/config.ts) they read
+ * the Laravel catalogue API (docs/backend-prompts.md B2); otherwise the mock
+ * data in src/data. `"use cache"` keeps pages prerenderable with Cache
+ * Components; Laravel clears the cache through /api/revalidate when the
+ * catalogue changes.
  */
+
+/** GET `/api${path}` from Laravel; null on 404. */
+async function catalogGet<T>(base: string, path: string): Promise<T | null> {
+  const response = await fetch(`${base}/api${path}`, { headers: { Accept: "application/json" } });
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`Catalog API GET ${path} failed with status ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+/** `data` of a Laravel `{ data }` response; an empty list on 404. */
+async function catalogList<T>(base: string, path: string): Promise<T[]> {
+  return (await catalogGet<{ data: T[] }>(base, path))?.data ?? [];
+}
+
+function laravelListing(base: string, slug: string, search: string): Promise<ProductListing | null> {
+  return catalogGet<ProductListing>(base, `/categories/${encodeURIComponent(slug)}/products${search}`);
+}
 
 export async function getCategoryTree(): Promise<Category[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return catalogList<Category>(base, "/categories");
+  }
   // Development: follow the admin's category order, names and hidden flags at once.
   if (usesDevMock("admin")) {
     return devStoreMenuTree(new Set(flattenCategories(categoryTree).map((c) => c.path)));
@@ -45,6 +66,10 @@ export async function getFeaturedCategories(): Promise<FeaturedCategory[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return catalogList<FeaturedCategory>(base, "/categories/featured");
+  }
   // Development: follow the admin's Home page tiles (order, icons, names) so changes show at once.
   // Only tiles whose page exists in the store's sample tree are kept, so every link works.
   if (usesDevMock("admin")) {
@@ -67,6 +92,11 @@ export async function getCategoryWithTrail(slug: string): Promise<CategoryWithTr
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  if (apiBase("catalog")) {
+    const trail = findCategoryTrail(await getCategoryTree(), slug);
+    const resolved = trail ? await resolvePath(trail[trail.length - 1].path.split("/")) : null;
+    return resolved?.type === "category" ? { category: resolved.category, trail: resolved.trail } : null;
+  }
   const trail = findCategoryTrail(categoryTree, slug);
   return trail ? withContent(trail) : null;
 }
@@ -87,6 +117,14 @@ export async function resolvePath(segments: string[]): Promise<ResolvedPath | nu
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    const resolved = await catalogGet<ResolvedPath>(base, `/resolve?path=${encodeURIComponent(segments.join("/"))}`);
+    if (resolved?.type === "category") {
+      return { type: "category", category: resolved.category, trail: resolved.trail };
+    }
+    return resolved?.type === "product" ? { type: "product", product: resolved.product } : null;
+  }
   const trail = findCategoryTrailByPath(categoryTree, segments);
   if (trail) {
     return { type: "category", ...withContent(trail) };
@@ -105,6 +143,10 @@ export async function getAllStorefrontPaths(): Promise<string[][]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return (await catalogList<string>(base, "/storefront-paths")).map((path) => path.split("/"));
+  }
   const reserved = new Set([...RESERVED_ROOT_SLUGS, ...categoryTree.map((c) => c.slug)]);
   const clash = products.find((product) => reserved.has(product.slug));
   if (clash) {
@@ -122,6 +164,10 @@ export async function getSectionProducts(section: ProductSection): Promise<Produ
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return catalogList<Product>(base, `/products/sections/${section}`);
+  }
   return sectionProductIds[section]
     .map((id) => products.find((product) => product.id === id))
     .filter((product): product is Product => Boolean(product));
@@ -131,6 +177,11 @@ export async function getFlashSale(): Promise<FlashSale> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    const sale = await catalogGet<FlashSale>(base, "/flash-sale");
+    return sale ?? { endsAt: flashSaleEndsAt, products: [] };
+  }
   return { endsAt: flashSaleEndsAt, products: await getSectionProducts("flash") };
 }
 
@@ -138,6 +189,10 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return (await catalogGet<{ data: Product }>(base, `/products/${encodeURIComponent(slug)}`))?.data ?? null;
+  }
   return products.find((product) => product.slug === slug) ?? null;
 }
 
@@ -155,6 +210,18 @@ export async function getProductsByCategory(slug: string): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    // Every page of the listing (60 is the largest page size).
+    const all: Product[] = [];
+    for (let page = 1; ; page++) {
+      const listing = await laravelListing(base, slug, `?per_page=60&page=${page}`);
+      all.push(...(listing?.products ?? []));
+      if (!listing || page >= listing.pageCount) {
+        return all;
+      }
+    }
+  }
   return productsInCategory(slug);
 }
 
@@ -165,6 +232,15 @@ export async function getCategoryStats(
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    const listing = await laravelListing(base, slug, "");
+    return {
+      count: listing?.total ?? 0,
+      minPrice: listing?.priceBounds.min ?? 0,
+      maxPrice: listing?.priceBounds.max ?? 0,
+    };
+  }
   const items = productsInCategory(slug);
   const prices = items.map((p) => p.price);
   return {
@@ -200,6 +276,10 @@ export async function getCategoryListing(
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return (await laravelListing(base, slug, listingQueryToSearch(query))) ?? listProducts([], query);
+  }
   return listProducts(productsInCategory(slug), query);
 }
 
@@ -288,6 +368,10 @@ export async function searchProducts(query: string): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return query.trim() ? catalogList<Product>(base, `/products/search?q=${encodeURIComponent(query.trim())}`) : [];
+  }
   return matchProducts(query);
 }
 
@@ -303,6 +387,17 @@ export async function getSearchSuggestions(
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    if (!query.trim()) {
+      return { query, total: 0, items: [] };
+    }
+    const found = await catalogGet<{ total: number; data: SearchSuggestions["items"] }>(
+      base,
+      `/products/suggest?q=${encodeURIComponent(query.trim())}&limit=${limit}`,
+    );
+    return { query, total: found?.total ?? 0, items: found?.data ?? [] };
+  }
   const matches = matchProducts(query);
   return {
     query,
@@ -322,19 +417,27 @@ export async function getSearchSuggestions(
 }
 
 /**
- * Sidebar list on the product page: same category first, then the rest of
- * its top-level category, then other products.
+ * Sidebar list on the product page: same category first, then the rest of its
+ * parent category, then the rest of its top-level category, then other products.
  * Laravel equivalent: GET /api/products/{slug}/related?limit=8
  */
 export async function getRelatedProducts(product: Product, limit = 8): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("catalog");
+  if (base) {
+    return catalogList<Product>(base, `/products/${encodeURIComponent(product.slug)}/related?limit=${limit}`);
+  }
   const others = products.filter((item) => item.id !== product.id);
-  const rootSlug = findCategoryTrail(categoryTree, product.categorySlug)?.[0]?.slug;
-  const inRoot = new Set(rootSlug ? productsInCategory(rootSlug).map((item) => item.id) : []);
+  const trail = findCategoryTrail(categoryTree, product.categorySlug) ?? [];
+  const idsIn = (slug: string | undefined) =>
+    new Set(slug ? productsInCategory(slug).map((item) => item.id) : []);
+  // A top-level category is its own root and has no parent.
+  const inParent = idsIn(trail.length > 1 ? trail[trail.length - 2]?.slug : undefined);
+  const inRoot = idsIn(trail[0]?.slug);
   const rank = (item: Product) =>
-    item.categorySlug === product.categorySlug ? 0 : inRoot.has(item.id) ? 1 : 2;
+    item.categorySlug === product.categorySlug ? 0 : inParent.has(item.id) ? 1 : inRoot.has(item.id) ? 2 : 3;
   return [...others].sort((a, b) => rank(a) - rank(b)).slice(0, limit);
 }
 

@@ -18,6 +18,10 @@ export const API_FEATURES = ["catalog", "auth", "cart", "orders", "pc-builder", 
  * - orders:     placing orders and order details
  * - pc-builder: saving builds and the Saved PC Builds list
  * - admin:      staff login
+ *
+ * Laravel product ids differ from the mock's ("1" vs "p1"): with "catalog" on, turn "cart" on too
+ * (its mock prices only the mock products). The orders and PC Builder mocks read products
+ * through the catalogue, so they work either way.
  */
 export type ApiFeature = (typeof API_FEATURES)[number];
 

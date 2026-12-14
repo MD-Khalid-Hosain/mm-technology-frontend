@@ -2,7 +2,6 @@ import { apiBase } from "@/lib/api/config";
 import { cacheLife, cacheTag } from "next/cache";
 import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { builderGroups } from "@/data/pcBuilder";
-import { products } from "@/data/products";
 import { devStore } from "@/lib/api/account";
 import { getProductsByCategory, listProducts } from "@/lib/api/catalog";
 import { COMPAT_PEERS, compatIssue, compatOf, peerParam, toBuilderProduct } from "@/lib/pc-compat";
@@ -39,6 +38,16 @@ export async function getBuilderGroups(): Promise<BuilderGroup[]> {
 
 export function findBuilderComponent(key: string): BuilderComponent | undefined {
   return builderGroups.flatMap((group) => group.components).find((component) => component.key === key);
+}
+
+/** A product listed in a builder slot's categories (catalogue ids, so it works with Laravel and the mock). */
+async function findSlotProduct(key: BuilderComponentKey, productId: string): Promise<Product | undefined> {
+  const component = findBuilderComponent(key);
+  if (!component) {
+    return undefined;
+  }
+  const lists = await Promise.all(component.categorySlugs.map((slug) => getProductsByCategory(slug)));
+  return lists.flat().find((product) => product.id === productId);
 }
 
 /** Product ids of the chosen peers, read from `with_processor=…` style params. */
@@ -81,7 +90,8 @@ export async function getBuilderListing(
 
   const build: BuilderSelection = {};
   for (const peer of COMPAT_PEERS[key] ?? []) {
-    const product = products.find((item) => item.id === peerIds[peer]);
+    const peerId = peerIds[peer];
+    const product = peerId ? await findSlotProduct(peer, peerId) : undefined;
     if (product) {
       build[peer] = toBuilderProduct(product);
     }
@@ -139,13 +149,17 @@ export async function saveCustomerBuild(
 
   // Development mock: keep the build (with product snapshots) for "Saved PC Builds".
   // Keyed by the signed-in customer, so it also works while "auth" already uses Laravel.
-  const saved = items.flatMap((item) => {
-    const product = products.find((entry) => entry.id === item.productId);
-    const component = findBuilderComponent(item.component);
-    return product && component
+  const found = await Promise.all(
+    items.map(async (item) => ({
+      product: await findSlotProduct(item.component, item.productId),
+      component: findBuilderComponent(item.component),
+    })),
+  );
+  const saved = found.flatMap(({ product, component }) =>
+    product && component
       ? [{ component: component.label, productId: product.id, name: product.name, price: product.price }]
-      : [];
-  });
+      : [],
+  );
   const build = {
     id: `demo-${crypto.randomUUID()}`,
     createdAt: new Date().toISOString(),

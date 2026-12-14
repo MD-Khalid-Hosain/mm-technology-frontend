@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useCart } from "@/lib/shop-store";
-import type { CartQuote } from "@/types/cart";
+import { shopActions, useCart } from "@/lib/shop-store";
+import type { CartItemInput, CartQuote } from "@/types/cart";
 
 /** Quotes shared by the mini cart, cart page and checkout; refreshed when older than this. */
 const FRESH_MS = 15_000;
@@ -60,6 +60,11 @@ export function useCartQuote({ enabled = true, shippingMethod = null }: { enable
           return response.json() as Promise<CartQuote>;
         })
         .then((quote) => {
+          // Products the store no longer has (deleted, or ids from an older catalogue) come back
+          // without a line: take them out of the cart so it doesn't stay blocked.
+          const known = new Set(quote.lines.map((line) => line.productId));
+          const sent = (JSON.parse(body) as { items: CartItemInput[] }).items;
+          sent.filter((item) => !known.has(item.productId)).forEach((item) => shopActions.removeFromCart(item.productId));
           cache.set(body, { quote, at: Date.now() });
           setFailed(null);
           setLast({ body, quote });
