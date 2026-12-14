@@ -168,7 +168,8 @@ Endpoints:
 - GET /api/products/search?q= → { data: Product[] } every word of q must appear in name or brand; max 60.
 - GET /api/products/suggest?q=&limit=10 → { total, data: ProductSuggestion[] }
   (id, slug, name, image, price, originalPrice, stockStatus); total = all matches.
-- GET /api/products/{slug}/related?limit=8 → { data: Product[] } same category first, then same parent.
+- GET /api/products/{slug}/related?limit=8 → { data: Product[] } same category first, then the rest of the
+  parent category, then the rest of the top-level category, then other products.
 - GET /api/storefront-paths → { data: string[] } every category path and product slug (for prerendering).
 
 ProductListing (category page and PC Builder):
@@ -193,13 +194,14 @@ Cache these responses (e.g. 10 minutes) and clear the cache when catalogue data 
 Feature tests: resolve (category, product, 404), listing filters/sort/pagination/facet counts, suggest, related.
 ```
 
-## F1 · Frontend: catalog from Laravel
+## F1 · Frontend: catalog from Laravel ✅ done
 
 ```text
 Switch src/lib/api/catalog.ts to the Laravel catalogue API (feature "catalog") described in
 docs/backend-prompts.md step B2, keeping every function signature and the "use cache" + cacheLife
 setup. Map the responses to the existing types, add the Laravel image host to images.remotePatterns
-in next.config.ts, and keep the mock data as the fallback when the feature is off.
+in next.config.ts (uploads are webp; the seeded .svg placeholders are served unoptimized automatically,
+so dangerouslyAllowSVG stays off), and keep the mock data as the fallback when the feature is off.
 The cart, orders and PC Builder mocks look products up in src/data: make them read products through
 the catalog layer (e.g. a getProductsByIds helper) so they keep working with Laravel product ids.
 Then check home, category, product, search, live search and 404 pages in the browser.
@@ -219,7 +221,11 @@ Registration happens in two steps: the account is created only after the one-tim
     id = uuid; phone and email MASKED ("017******78", "ra***@example.com");
     expires_in / resend_in = seconds remaining.
   → 422 errors keyed name | phone | email | password | password_confirmation, e.g.
-    "An account with this mobile number already exists.", "An account with this email address already exists."
+    "An account with this mobile number already exists.", "An account with this email address already exists.",
+    "Password must be 72 characters or fewer." (password 8–72 characters: bcrypt uses only the first 72 bytes).
+  → 429 { message: "Too many codes were sent to this mobile number. Please try again in N minutes.", retry_after }
+    at most 6 codes per mobile number per hour, first sends and resends together (per number, not per IP:
+    every request comes from the Next.js server).
   Store a pending_registrations row: uuid, name, phone, email, password hash, code hash, expires_at (10 min),
   resend_available_at (30 s), attempts_left (5). Code: 4 random digits, sent by SMS and email.
 - GET /api/auth/register/{id} → 200 { verification } | 404 (unknown) | 410 (expired or closed).
@@ -227,12 +233,17 @@ Registration happens in two steps: the account is created only after the one-tim
   → 201 { token, customer }  (creates the customer, deletes the pending row, issues a token)
   → 422 { message: "The code is incorrect. 2 attempts left." } (or "This code has expired. Please request a new code.")
   → 410 / 404 / 429 { message } when it can no longer be completed, e.g.
-    "Too many incorrect attempts. Please start over." (the pending row is closed).
+    "Too many incorrect attempts. Please start over." (the 5th wrong code; the pending row is closed and later
+    calls get 410). 404 and 410 use "This verification has expired. Please start your registration again."
+    A registration closes 1 hour after it starts. If the phone or email was registered by someone else in the
+    meantime → 410 "An account with this mobile number already exists. Please sign in." (or "email address").
+  → 422 errors.code "Enter the full code we sent you." when the code is not 4 digits.
 - POST /api/auth/register/{id}/resend → 200 { verification } (new code, old one stops working)
   → 429 { message: "Please wait 25s before requesting a new code.", retry_after } | 404 / 410.
 - POST /api/auth/login  { login, password, device_name }   login = email or 01XXXXXXXXX
   → 200 { token, customer } | 401 { message: "The phone number / email or password is incorrect." }
-  Throttle: 5 attempts per minute per login + IP.
+  Throttle: 5 attempts per minute per login + IP →
+  429 { message: "Too many login attempts. Please wait a minute and try again." }
 - GET /api/auth/me (Bearer) → { customer, reward_points, unread_notifications } | 401.
 - POST /api/auth/logout (Bearer) → 204, revokes the current token only.
 
@@ -266,9 +277,12 @@ Types: docs/frontend/types/account.ts (DeliveryAddress, OrderSummary).
 - PUT /api/account/profile { name, email } → { customer } | 422 (email unique: "An account with this
   email address already exists."). The phone number cannot be changed here.
 - PUT /api/account/address { name, phone, district, area, address } → { address } | 422.
+  name, district and area max 60 ("Name / District / Area must be 60 characters or fewer."), address max 200.
   One default delivery address per customer (customer_addresses table, ready for more later).
 - PUT /api/account/password { current_password, password, password_confirmation } → 204 | 422
-  ("Your current password is incorrect.", min 8 characters). Revoke the customer's other tokens.
+  ("Your current password is incorrect.", 8–72 characters, "Choose a password different from your current one.")
+  | 429 { message: "Too many attempts. Please wait a minute and try again." } (5 tries per minute per customer).
+  Revoke the customer's other tokens and keep the current one.
 - GET /api/account/reward-points → { balance, data: [{ id, points (+ earned / − spent), reason, createdAt }] }
   Reward points live in a reward_point_transactions ledger; the balance is its sum.
 Feature tests for each endpoint, including 401 without a token and another customer's data never leaking.
@@ -411,6 +425,10 @@ Follow docs/frontend/backend-prompts.md "Ground rules". Staff are a separate `ad
 (not customers), using Sanctum tokens with the ability "admin". Customer tokens must never pass admin
 routes. Roles and permissions with spatie/laravel-permission: super_admin, manager, staff.
 Admin resource (docs/frontend/types/admin.ts): { id, name, email, role } (role = first role name).
+Permissions: super_admin and manager can do everything in the catalogue; staff can view categories,
+brands and products but not change them. A signed-in admin without the permission gets 403 { message }
+(the frontend shows its own text for 403). Customer tokens on admin routes get 401; a disabled staff
+account gets 403.
 
 - POST /api/admin/auth/login { email, password, device_name }
   → 200 { token, admin } | 401 { message: "The email or password is incorrect." }
@@ -434,8 +452,10 @@ an admin token and a permission per action. Build them one module at a time, eac
 5. Promo codes, shipping methods, payment methods, flash sale end time.
 6. Staff and roles (super_admin only).
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
-Whenever catalogue data changes, call the frontend revalidation webhook
-(POST FRONTEND_URL/api/revalidate with a shared secret and the changed tags) from a queued job.
+Whenever catalogue data changes, call the frontend revalidation webhook from a queued job:
+POST {FRONTEND_URL}/api/revalidate, header x-revalidate-secret: {REVALIDATE_SECRET}, JSON { "tags": ["catalog"] }
+→ 200 { revalidated: string[] } | 400 | 401 | 503. Send nothing while FRONTEND_URL or REVALIDATE_SECRET is empty.
+The frontend has the same REVALIDATE_SECRET in its .env.local.
 ```
 
 ## B10.1 · Admin categories & brands API
@@ -452,7 +472,7 @@ a catalog permission. Ids are strings.
 Categories
 - GET /api/admin/categories → { data: AdminCategoryNode[] } the whole tree, hidden categories included,
   children in sort_order. productCount = products assigned directly; totalProductCount = this category
-  and all descendants. The product form also uses this (its category list).
+  and all descendants (products in hidden sub-categories included, as in the store counts). The product form also uses this (its category list).
 - GET /api/admin/categories/{id} → { data: AdminCategory } | 404. description, seoContent, metaTitle,
   metaDescription are "" when empty (never null); childCount = direct children; stats = { count, minPrice,
   maxPrice } of active products in the category and its descendants (same numbers as /api/resolve).
@@ -470,6 +490,7 @@ Categories
     slug taken → "Another category already uses this URL."
     top-level slug reserved (B1 list) → "This URL is reserved for a store page. Choose another."
     top-level slug equals a product slug → "A product already uses this URL. Choose another."
+    parent_id doesn't exist → "Choose a parent category from the list."
     parent is itself / a descendant → "A category can't be moved inside itself or one of its sub-categories."
     too deep → "Categories can be at most 4 levels deep."
     featured without icon → "Choose an icon for the home page tile."
@@ -492,7 +513,7 @@ Brands
   slug required, same pattern as categories, unique → "Another brand already uses this URL name."
   The slug is the value in brand filter links (?brand=asus): keep it equal to what listing facets use.
 - DELETE /api/admin/brands/{id} → 204 | 404 | 409 { message: "12 products use this brand. Move them to
-  another brand first." }
+  another brand first." } (for one: "1 product uses this brand. Move them to another brand first.")
 
 After every change, queue the revalidation webhook with the tag "catalog".
 Feature tests: tree shape and counts, create/update with every 422 message above, path update of
@@ -539,7 +560,8 @@ New table spec_templates: id, name, category_slugs (json array), groups (json:
   and these as JSON strings:
     sections        ["featured","latest","best-selling","flash"] subset
     highlights      string[] (max 12, each max 200; empty strings dropped)
-    attributes      [{ key, value }] key ^[a-z][a-z0-9_]{0,30}$, value max 60, keys unique
+    attributes      { "<key>": "<value>" } object, key ^[a-z][a-z0-9_]{0,30}$, value max 60
+                    (the same shape as AdminProduct.attributes; an array [{ key, value }] may also be accepted)
     specifications  [{ title, rows: [{ label, value }] }] label max 80, value max 500
     faqs            [{ question, answer }]
     image_order     [{ "existing": "<image id>" } | { "new": <index into new_images[]> }]
@@ -552,11 +574,18 @@ New table spec_templates: id, name, category_slugs (json array), groups (json:
     slug taken → "Another product already uses this URL."
     slug reserved → "This URL is reserved for a store page. Choose another."
     sku taken → "Another product already uses this SKU."
+    generated sku already taken → "The generated SKU is already used by another product. Enter a SKU."
+    brand_id doesn't exist → "Choose a brand from the list."
+    category_id doesn't exist → "Choose a category from the list."
+    promo_label too long → "Keep the offer badge under 40 characters."
     no image while published → "Add at least one image before publishing, or save as a draft."
   Nested errors may use dotted keys (specifications.0.rows.1.value); the frontend shows them on the
   section named before the first dot.
 - POST /api/admin/products/bulk JSON { action: delete | publish | unpublish | stock, ids: string[]
   (max 200), stock_status? (required for stock) } → { updated: number }.
+  publish skips products without images (they stay drafts and are not counted); the frontend shows
+  "3 of 5 products published" with the reason when updated is lower than the number of ids.
+  There is no single-product DELETE: the product form deletes through bulk with one id.
   Deleting keeps order history intact (order lines store their own name, price and image).
 - GET /api/admin/brands?all=1 → { data: [{ id, name }] } sorted by name.
 - GET /api/admin/categories → see B10.1 (AdminCategoryNode tree, inactive included).
