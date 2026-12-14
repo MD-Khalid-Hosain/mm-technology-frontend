@@ -1,7 +1,7 @@
 "use server";
 
 import { getCurrentSession, getSessionToken } from "@/lib/api/account";
-import { findBuilderComponent, saveCustomerBuild } from "@/lib/api/pc-builder";
+import { getBuilderGroups, saveCustomerBuild } from "@/lib/api/pc-builder";
 import type { BuilderComponentKey } from "@/types/pc-builder";
 
 export type SaveBuildResult = { status: "saved" | "login" | "error"; message: string };
@@ -15,15 +15,14 @@ export async function saveBuild(
     return { status: "login", message: "Log in to save your build to your account." };
   }
 
+  const keys = new Set((await getBuilderGroups()).flatMap((group) => group.components.map((component) => component.key)));
   const valid =
     Array.isArray(items) &&
     items.length > 0 &&
     items.length <= 20 &&
     items.every(
       (item) =>
-        typeof item?.productId === "string" &&
-        /^[\w-]{1,64}$/.test(item.productId) &&
-        Boolean(findBuilderComponent(item.component)),
+        typeof item?.productId === "string" && /^[\w-]{1,64}$/.test(item.productId) && keys.has(item.component),
     );
   if (!valid) {
     return { status: "error", message: "Choose at least one component before saving." };

@@ -4,6 +4,7 @@ import { CATALOG_CACHE_TAG } from "@/lib/api/cache-tags";
 import { builderGroups } from "@/data/pcBuilder";
 import { devStore } from "@/lib/api/account";
 import { getProductsByCategory, listProducts } from "@/lib/api/catalog";
+import { listingQueryToSearch } from "@/lib/listing";
 import { COMPAT_PEERS, compatIssue, compatOf, peerParam, toBuilderProduct } from "@/lib/pc-compat";
 import type { ListingQuery } from "@/types/listing";
 import type {
@@ -16,11 +17,25 @@ import type {
 import type { Product } from "@/types/product";
 
 /*
- * PC Builder data access (mock data today). Laravel equivalents:
+ * PC Builder data access. With feature "pc-builder" on (src/lib/api/config.ts)
+ * it reads the Laravel API (docs/backend-prompts.md B7); otherwise the mock
+ * slots in src/data/pcBuilder.ts over the catalogue (development only).
  *   GET  /api/pc-builder/components
  *   GET  /api/pc-builder/components/{key}/products?with_processor=&with_motherboard=&with_ram=&{listing query}
  *   POST /api/pc-builds   (Bearer token) { items: [{ component, product_id }] }
  */
+
+/** GET `/api${path}` from Laravel; null on 404. */
+async function builderGet<T>(base: string, path: string): Promise<T | null> {
+  const response = await fetch(`${base}/api${path}`, { headers: { Accept: "application/json" } });
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`PC Builder API GET ${path} failed with status ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
 
 const AVAILABLE_FIRST: Record<Product["stockStatus"], number> = {
   in_stock: 0,
@@ -29,20 +44,29 @@ const AVAILABLE_FIRST: Record<Product["stockStatus"], number> = {
   out_of_stock: 3,
 };
 
+/**
+ * The builder's slots, grouped. From Laravel, `required` and `dependsOn` are
+ * left out when not set, and `categorySlugs` lists only categories the store shows.
+ */
 export async function getBuilderGroups(): Promise<BuilderGroup[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(CATALOG_CACHE_TAG);
+  const base = apiBase("pc-builder");
+  if (base) {
+    return (await builderGet<{ data: BuilderGroup[] }>(base, "/pc-builder/components"))?.data ?? [];
+  }
   return builderGroups;
 }
 
-export function findBuilderComponent(key: string): BuilderComponent | undefined {
-  return builderGroups.flatMap((group) => group.components).find((component) => component.key === key);
+export async function findBuilderComponent(key: string): Promise<BuilderComponent | undefined> {
+  const groups = await getBuilderGroups();
+  return groups.flatMap((group) => group.components).find((component) => component.key === key);
 }
 
 /** A product listed in a builder slot's categories (catalogue ids, so it works with Laravel and the mock). */
 async function findSlotProduct(key: BuilderComponentKey, productId: string): Promise<Product | undefined> {
-  const component = findBuilderComponent(key);
+  const component = await findBuilderComponent(key);
   if (!component) {
     return undefined;
   }
@@ -69,7 +93,8 @@ export function parsePeerIds(
 /**
  * The "Choose component" listing for one slot: facets, filters, sort and
  * pagination over the slot's categories. When peers are chosen (e.g. a
- * processor for the motherboard slot) only compatible products are listed.
+ * processor for the motherboard slot) only compatible products are listed,
+ * available ones first. Null for an unknown slot.
  */
 export async function getBuilderListing(
   key: BuilderComponentKey,
@@ -80,7 +105,23 @@ export async function getBuilderListing(
   cacheLife("minutes");
   cacheTag(CATALOG_CACHE_TAG);
 
-  const component = findBuilderComponent(key);
+  const base = apiBase("pc-builder");
+  if (base) {
+    // Only the peers this slot is checked against; Laravel filters and orders the products.
+    const peers: Record<string, string> = {};
+    for (const peer of COMPAT_PEERS[key] ?? []) {
+      const id = peerIds[peer];
+      if (id) {
+        peers[peerParam(peer)] = id;
+      }
+    }
+    return builderGet<BuilderListing>(
+      base,
+      `/pc-builder/components/${encodeURIComponent(key)}/products${listingQueryToSearch(query, peers)}`,
+    );
+  }
+
+  const component = await findBuilderComponent(key);
   if (!component) {
     return null;
   }
@@ -152,7 +193,7 @@ export async function saveCustomerBuild(
   const found = await Promise.all(
     items.map(async (item) => ({
       product: await findSlotProduct(item.component, item.productId),
-      component: findBuilderComponent(item.component),
+      component: await findBuilderComponent(item.component),
     })),
   );
   const saved = found.flatMap(({ product, component }) =>

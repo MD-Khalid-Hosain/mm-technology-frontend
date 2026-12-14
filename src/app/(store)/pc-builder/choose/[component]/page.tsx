@@ -29,7 +29,7 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const component = findBuilderComponent((await params).component);
+  const component = await findBuilderComponent((await params).component);
   if (!component) {
     return { title: "Page not found" };
   }
@@ -66,7 +66,7 @@ export default function ChooseComponentPage({ params, searchParams }: Props) {
 }
 
 async function resolveComponent(params: Props["params"]): Promise<BuilderComponent> {
-  const component = findBuilderComponent((await params).component);
+  const component = await findBuilderComponent((await params).component);
   if (!component) {
     notFound();
   }
@@ -155,7 +155,8 @@ async function ComponentListing({
   }
 
   const basePath = `/pc-builder/choose/${component.key}`;
-  const dependency = component.dependsOn && !peerIds[component.dependsOn] ? findBuilderComponent(component.dependsOn) : undefined;
+  const dependency =
+    component.dependsOn && !peerIds[component.dependsOn] ? await findBuilderComponent(component.dependsOn) : undefined;
   const labelLower = inSentence(component.label);
 
   const notice = listing.compatibleWith ? (

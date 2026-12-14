@@ -16,8 +16,8 @@ export const API_FEATURES = ["catalog", "auth", "cart", "orders", "pc-builder", 
  *               (one switch: they share the session token)
  * - cart:       cart quote (prices, promo codes, reward points)
  * - orders:     placing orders and order details
- * - pc-builder: saving builds and the Saved PC Builds list
- * - admin:      staff login
+ * - pc-builder: builder slots, the compatible-parts picker, saving builds and Saved PC Builds
+ * - admin:      staff login and the admin screens
  *
  * Laravel product ids differ from the mock's ("1" vs "p1"): with "catalog" on, turn "cart" on too
  * (its mock prices only the mock products). The orders and PC Builder mocks read products
