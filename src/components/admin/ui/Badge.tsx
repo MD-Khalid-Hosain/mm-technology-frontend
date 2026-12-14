@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { OrderStatus, PaymentStatus } from "@/types/account";
+import type { CustomerStatus } from "@/types/admin-customer";
 import type { StockStatus } from "@/types/product";
 import { cx } from "./cx";
 
@@ -95,3 +96,13 @@ export const orderStatusOptions = Object.entries(orderStatus).map(([value, { lab
 export const paymentStatusOptions = Object.entries(paymentStatus).map(([value, { label }]) => ({ value, label }));
 export const orderStatusLabel = (status: OrderStatus) => orderStatus[status].label;
 export const paymentStatusLabel = (status: PaymentStatus) => paymentStatus[status].label;
+
+const customerStatus: Record<CustomerStatus, { label: string; tone: BadgeTone }> = {
+  active: { label: "Active", tone: "success" },
+  blocked: { label: "Blocked", tone: "danger" },
+};
+
+export function CustomerStatusBadge({ status }: { status: CustomerStatus }) {
+  const { label, tone } = customerStatus[status];
+  return <Badge tone={tone} dot>{label}</Badge>;
+}

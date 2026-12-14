@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { products as seedProducts } from "@/data/products";
 import { AdminApiError, adminBaseUrl, adminFetch, devOnly, jsonBody, readJson, readValidation } from "@/lib/api/admin-client";
+import { DEV_ORDERING_CUSTOMERS, devCustomers } from "@/lib/api/admin-dev-customers";
 import type { OrderStatus, PaymentStatus } from "@/types/account";
 import type {
   AdminOrder,
@@ -153,7 +154,7 @@ const PAYMENT_LABELS: Record<PaymentStatus, string> = { unpaid: "Unpaid", partia
 /* ---------- Development mock ---------- */
 
 type DevOrder = Omit<AdminOrder, "allowedStatuses">;
-const DEV_STORE_VERSION = 1;
+const DEV_STORE_VERSION = 3;
 type DevStore = { version: number; orders: Map<string, DevOrder>; nextId: number };
 const globalStore = globalThis as typeof globalThis & { __mmAdminOrders?: DevStore };
 
@@ -167,14 +168,15 @@ function devStore(): DevStore {
 const devId = () => String(devStore().nextId++);
 const withAllowed = (order: DevOrder): AdminOrder => ({ ...order, allowedStatuses: nextStatuses(order.status) });
 
-const NAMES = [
-  "Rahim Uddin", "Nusrat Jahan", "Tanvir Hasan", "Farhana Akter", "Sakib Ahmed", "Mahmudul Islam", "Sadia Rahman",
-  "Arif Hossain", "Jannatul Ferdous", "Imran Khan", "Tahmina Sultana", "Rakibul Hasan", "Shirin Akhter", "Fahim Chowdhury",
-];
 const PLACES: [string, string][] = [
   ["Dhaka", "Mirpur"], ["Dhaka", "Dhanmondi"], ["Dhaka", "Uttara"], ["Chattogram", "Agrabad"], ["Sylhet", "Zindabazar"],
   ["Khulna", "Sonadanga"], ["Rajshahi", "Shaheb Bazar"], ["Gazipur", "Tongi"],
 ];
+
+/** Sample orders over the last 40 days by the mock customers (admin-dev-customers), newest still pending. Deterministic. */
+export function devOrders(): AdminOrder[] {
+  return [...devStore().orders.values()].map(withAllowed);
+}
 
 /** About 36 sample orders over the last 40 days, newest still pending. Deterministic. */
 function seed(): DevStore {
@@ -191,9 +193,12 @@ function seed(): DevStore {
     // Oldest first; the newest are a few hours old.
     const placedAt = new Date(now - (count - i) * 26 * 3600_000 + next(3600_000)).toISOString();
     const ageDays = (now - Date.parse(placedAt)) / 86_400_000;
-    const name = NAMES[next(NAMES.length)];
-    const phone = `01${3 + next(7)}${String(10_000_000 + next(89_999_999)).slice(0, 8)}`;
-    const [district, area] = PLACES[next(PLACES.length)];
+    // c1–c20 place orders; usually delivered to themselves, sometimes to someone else.
+    const account = devCustomers()[1 + next(DEV_ORDERING_CUSTOMERS)];
+    const gift = next(6) === 0;
+    const name = gift ? "Shirin Akhter" : account.name;
+    const phone = gift ? "01911223344" : account.phone;
+    const [district, area] = account.address && !gift ? [account.address.district, account.address.area] : PLACES[next(PLACES.length)];
     const lines = Array.from({ length: 1 + next(3) }, () => {
       const product = seedProducts[next(seedProducts.length)];
       const quantity = 1 + next(2);
@@ -237,7 +242,7 @@ function seed(): DevStore {
       updatedAt: events[events.length - 1].createdAt,
       status,
       paymentStatus,
-      customer: { id: `c${next(40)}`, name, phone, email: next(2) ? `${name.split(" ")[0].toLowerCase()}@example.com` : null },
+      customer: { id: account.id, name: account.name, phone: account.phone, email: account.email },
       address: { name, phone, district, area, address: `House ${1 + next(80)}, Road ${1 + next(20)}` },
       lines,
       subtotal,

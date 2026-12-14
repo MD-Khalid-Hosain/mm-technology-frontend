@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { isDevCustomerBlocked } from "@/lib/api/admin-dev-customers";
 import { apiBase } from "@/lib/api/config";
 import type { Customer, NewPasswordField, PasswordReset, PendingRegistration, RegisterField } from "@/types/auth";
 
@@ -17,6 +18,8 @@ type VerifyResult = AuthSuccess | { ok: false; error: string; closed?: boolean }
 type ResendResult = { ok: true; verification: PendingRegistration } | { ok: false; error: string; closed?: boolean };
 
 const INVALID_CREDENTIALS = "The phone number / email or password is incorrect.";
+/** Laravel answers 403 with its own message for a blocked account; this is the fallback. */
+const ACCOUNT_BLOCKED = "This account has been blocked. Please call us on 09609663284.";
 const INVALID_CODE = "The code is incorrect. Please check it and try again.";
 const REGISTRATION_CLOSED = "This verification has expired. Please start your registration again.";
 
@@ -34,7 +37,11 @@ export function readDevToken(token: string): Customer | null {
   }
   try {
     const customer = JSON.parse(Buffer.from(token.slice(5), "base64url").toString("utf8")) as Partial<Customer>;
-    return typeof customer.id === "string" && typeof customer.name === "string" ? (customer as Customer) : null;
+    if (typeof customer.id !== "string" || typeof customer.name !== "string") {
+      return null;
+    }
+    // Blocking in the admin mock signs the account out, as Laravel revokes its tokens.
+    return isDevCustomerBlocked(customer.id) ? null : (customer as Customer);
   } catch {
     return null;
   }
@@ -72,6 +79,7 @@ export function setDemoPassword(password: string) {
  *   body   { login, password, device_name: "storefront" }
  *   200 →  { token, customer: { id, name, email, phone } }
  *   401 / 422 → { message }
+ *   403 → { message }   (blocked account, B10.4)
  *   429 → { message }   (5 attempts per minute per login)
  */
 export async function loginCustomer(credentials: { login: string; password: string }): Promise<LoginResult> {
@@ -95,6 +103,9 @@ export async function loginCustomer(credentials: { login: string; password: stri
     if (response.status === 401 || response.status === 422) {
       return { ok: false, error: data.message ?? INVALID_CREDENTIALS };
     }
+    if (response.status === 403) {
+      return { ok: false, error: data.message ?? ACCOUNT_BLOCKED };
+    }
     if (response.status === 429) {
       return { ok: false, error: data.message ?? "Too many login attempts. Please wait a minute and try again." };
     }
@@ -109,6 +120,9 @@ export async function loginCustomer(credentials: { login: string; password: stri
   const matches =
     (credentials.login === customer.email || credentials.login === customer.phone) &&
     credentials.password === demoPassword();
+  if (matches && isDevCustomerBlocked(customer.id)) {
+    return { ok: false, error: ACCOUNT_BLOCKED };
+  }
   return matches
     ? { ok: true, token: issueDevToken(customer), customer }
     : { ok: false, error: INVALID_CREDENTIALS };
@@ -377,6 +391,7 @@ const NO_ACCOUNT = "We couldn't find an account with that mobile number or email
  *   body   { login }
  *   202 →  { reset: { id, phone, email, code_length, expires_in, resend_in, verified: false } }   (phone/email masked)
  *   422 →  { message, errors: { login: ["We couldn't find an account with that mobile number or email address."] } }
+ *   403 →  { message }   (blocked account, B10.4)
  *   429 →  { message, retry_after }   (codes per account per hour, shared with resends)
  */
 export async function startPasswordReset(login: string): Promise<ForgotResult> {
@@ -401,6 +416,9 @@ export async function startPasswordReset(login: string): Promise<ForgotResult> {
       const fieldError = data.errors?.login?.[0];
       return fieldError ? { ok: false, fieldError } : { ok: false, error: data.message ?? NO_ACCOUNT };
     }
+    if (response.status === 403) {
+      return { ok: false, error: data.message ?? ACCOUNT_BLOCKED };
+    }
     if (response.status === 429) {
       return { ok: false, error: data.message ?? "Too many codes were sent to this account. Please try again later." };
     }
@@ -415,6 +433,9 @@ export async function startPasswordReset(login: string): Promise<ForgotResult> {
   const { customer } = DEMO_CUSTOMER;
   if (login !== customer.phone && login !== customer.email) {
     return { ok: false, fieldError: NO_ACCOUNT };
+  }
+  if (isDevCustomerBlocked(customer.id)) {
+    return { ok: false, error: ACCOUNT_BLOCKED };
   }
   const now = Date.now();
   const reset: MockReset = {

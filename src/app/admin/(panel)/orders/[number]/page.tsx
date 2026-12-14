@@ -202,7 +202,12 @@ function Details({ order }: { order: AdminOrder }) {
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Account</p>
         {customer ? (
           <>
-            <p className="mt-1 font-medium">{customer.name}</p>
+            <Link
+              href={`/admin/customers/${encodeURIComponent(customer.id)}`}
+              className="mt-1 inline-block font-medium text-primary hover:underline"
+            >
+              {customer.name}
+            </Link>
             <p className="mt-0.5 text-muted">{customer.phone}</p>
             {customer.email ? (
               <a href={`mailto:${customer.email}`} className="mt-0.5 inline-flex items-center gap-1.5 break-all text-primary hover:underline">

@@ -625,7 +625,7 @@ an admin token and a permission per action. Build them one module at a time, eac
 1. Categories and brands: build exactly the contract in "B10.1 · Admin categories & brands API" below.
 2. Products: build exactly the contract in "B10.2 · Admin products API" below (the admin screens use it).
 3. Orders: build exactly the contract in "B10.3 · Admin orders API" below.
-4. Customers: list, detail with orders, block/unblock.
+4. Customers: build exactly the contract in "B10.4 · Admin customers API" below.
 5. Promo codes, shipping methods, payment methods, flash sale end time.
 6. Staff and roles (super_admin only).
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
@@ -838,6 +838,76 @@ allowed and refused move; cancel returns stock, points and promo usage; SMS queu
 payment change writes the note; notes 422s; 403 for staff on changes; 404 for an unknown number.
 ```
 
+## B10.4 · Admin customers API
+
+The admin Customers screens are built (`/admin/customers`, `/admin/customers/{id}`) and call these endpoints
+from `src/lib/api/admin-customers.ts`. Types: `docs/frontend/types/admin-customer.ts`.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules" and the B9/B10 admin rules (admin token,
+permission per action, 403 "Your account doesn't have permission to do this."). Types: AdminCustomerQuery,
+AdminCustomerListItem, AdminCustomerList, AdminCustomer, AdminCustomerOrder, AdminRewardEntry in
+docs/frontend/types/admin-customer.ts. Customers are the `users` table (B3); orders from B6;
+customer_addresses and reward_point_transactions from B4.
+
+Permissions: customers.view (super_admin, manager, staff) for the GETs; customers.manage (super_admin,
+manager) for block / unblock. Add them to AdminRoles and re-sync the roles.
+
+users gets: blocked_at (nullable timestamp), blocked_reason (nullable, max 500), blocked_by (nullable
+admin id, nullOnDelete).
+
+Numbers used below:
+- orderCount: every order of the account, cancelled ones included.
+- totalSpent: sum of `total` of the account's orders whose status is not cancelled.
+- averageOrder: totalSpent ÷ the number of those orders, rounded to whole Taka; 0 when none.
+- lastOrderAt: placed date of the newest order (any status), null when none.
+- rewardPoints: the balance (sum of reward_point_transactions.points).
+
+- GET /api/admin/customers?q=&status=&period=&sort=&page=&per_page=
+  → { data: AdminCustomerListItem[], meta: { total, page, perPage, pageCount, statusCounts } }
+  - q: every word in the name, OR the email contains q (case-insensitive), OR (4+ digits) the phone
+    contains those digits.
+  - status: active | blocked (blocked = blocked_at not null).
+  - period (joined = users.created_at): today (since midnight Asia/Dhaka) | 7d | 30d (the last 7 / 30 × 24 hours).
+  - sort: joined | -joined | name | -name | orders | -orders | spent | -spent, default -joined
+    (ties: newest joined first). per_page 10|20|50|100 (default 20); page clamped to 1..pageCount;
+    pageCount at least 1. Compute orders / spent with subqueries (withCount / withSum), not per row.
+  - statusCounts = { all, active, blocked } with q and period applied but NOT status (the tabs show them).
+  - AdminCustomerListItem = { id, name, email (null if none), phone (null if none), orderCount,
+    totalSpent, joinedAt, lastOrderAt, status }.
+- GET /api/admin/customers/{id} → { data: AdminCustomer } | 404
+  AdminCustomer = { id, name, email, phone, joinedAt, status,
+    block: { reason, by (admin name, "Staff" if that admin was deleted), at } | null,
+    address: the default customer_addresses row as { name, phone, district, area, address } | null,
+    stats: { orderCount, totalSpent, averageOrder, lastOrderAt }, rewardPoints,
+    recentOrders: latest 10 orders [{ number, placedAt, itemCount (units), total, paymentStatus, status }],
+    rewardHistory: latest 10 transactions [{ id, points, reason, createdAt }] }
+- POST /api/admin/customers/{id}/block { reason } → 200 { data: AdminCustomer } | 404 | 409 | 422
+  reason required, 3–500 characters after trimming: 422 errors.reason "Write why you're blocking this
+  customer." / "Keep the reason to 500 characters or fewer."
+  Already blocked → 409 { message: "This customer is already blocked." }.
+  Sets blocked_at / blocked_reason / blocked_by and DELETES ALL the customer's Sanctum tokens (signed out
+  on every device). Orders already placed are not changed. No SMS.
+- POST /api/admin/customers/{id}/unblock → 200 { data: AdminCustomer } | 404 | 409
+  Not blocked → 409 { message: "This customer isn't blocked." }. Clears the three columns.
+
+A blocked customer, on the store API (message exactly
+"This account has been blocked. Please call us on 09609663284."):
+- POST /api/auth/login → 403 { message } when the password is right (a wrong password still gets the
+  normal 401, so the message never reveals a block to someone guessing).
+- POST /api/auth/password/forgot (B3.1) → 403 { message }.
+- Any Bearer customer route → 401 (the tokens are gone); a token that somehow survives → 403 { message }
+  from a middleware on the customer routes.
+- POST /api/orders → 403 { message } (covered by the middleware).
+- Registering again with the same phone or email still gets B3's "already exists" errors.
+
+Feature tests: list q (name words, email, phone digits), status, period, every sort, pagination and
+statusCounts; detail numbers (cancelled orders excluded from spent and average; latest 10 orders and reward
+entries); block 422 / 409 and unblock 409; tokens deleted on block; blocked login 403 only with the right
+password, forgot 403, customer routes refused; unblock lets them log in again; 403 for staff on block /
+unblock; 404 for an unknown id.
+```
+
 ## B11 · Production hardening
 
 ```text
@@ -854,5 +924,5 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 These are linked or planned but not designed yet, so their backend steps are not included:
 notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
-wishlist and compare sync to the account, and the admin screens after Products and Orders (Customers, Promo Codes, Flash Sale, Homepage, Settings, PC Builder, Staff & Roles). Design each one first,
+wishlist and compare sync to the account, and the admin screens after Products, Orders and Customers (Promo Codes, Flash Sale, Homepage, Settings, PC Builder, Staff & Roles). Design each one first,
 then write its backend prompt in the same style.
