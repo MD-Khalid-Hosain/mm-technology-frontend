@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -13,7 +14,7 @@ import {
 } from "@/lib/api/account";
 import { issueDevToken, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/api/auth";
 import { usesDevMock } from "@/lib/api/config";
-import { isEmail, normalizeBdPhone, PASSWORD_MIN_LENGTH } from "@/lib/validation";
+import { isEmail, normalizeBdPhone, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation";
 import type { AddressState, DeliveryAddress, PasswordState, ProfileState } from "@/types/account";
 
 const SERVER_UNREACHABLE = "We couldn't reach the server. Please try again in a moment.";
@@ -89,8 +90,13 @@ export async function saveProfile(_previous: ProfileState, formData: FormData): 
       maxAge: SESSION_MAX_AGE,
     });
   }
+  // The header (in the layout) shows the name; re-render it, not only the page redirected to.
+  refresh();
   redirect("/user/profile?updated=profile");
 }
+
+/** Laravel's limit for the address name, district and area (the inputs use the same maxLength). */
+const ADDRESS_PART_MAX = 60;
 
 export async function saveDeliveryAddress(_previous: AddressState, formData: FormData): Promise<AddressState> {
   const { token, customer } = await signedIn("/user/address");
@@ -107,6 +113,8 @@ export async function saveDeliveryAddress(_previous: AddressState, formData: For
   const fieldErrors: AddressState["fieldErrors"] = {};
   if (values.name.length < 2) {
     fieldErrors.name = "Enter the receiver's full name.";
+  } else if (values.name.length > ADDRESS_PART_MAX) {
+    fieldErrors.name = `Name must be ${ADDRESS_PART_MAX} characters or fewer.`;
   }
   if (!values.phone) {
     fieldErrors.phone = "Enter a mobile number for delivery.";
@@ -115,9 +123,13 @@ export async function saveDeliveryAddress(_previous: AddressState, formData: For
   }
   if (!values.district) {
     fieldErrors.district = "Enter your district or city.";
+  } else if (values.district.length > ADDRESS_PART_MAX) {
+    fieldErrors.district = `District must be ${ADDRESS_PART_MAX} characters or fewer.`;
   }
   if (!values.area) {
     fieldErrors.area = "Enter your area or thana.";
+  } else if (values.area.length > ADDRESS_PART_MAX) {
+    fieldErrors.area = `Area must be ${ADDRESS_PART_MAX} characters or fewer.`;
   }
   if (values.address.length < 5) {
     fieldErrors.address = "Enter your house, road and block / village.";
@@ -155,6 +167,8 @@ export async function updatePassword(_previous: PasswordState, formData: FormDat
     fieldErrors.password = "Enter a new password.";
   } else if (password.length < PASSWORD_MIN_LENGTH) {
     fieldErrors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  } else if (password.length > PASSWORD_MAX_LENGTH) {
+    fieldErrors.password = `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer.`;
   } else if (password === currentPassword) {
     fieldErrors.password = "Choose a password different from your current one.";
   }

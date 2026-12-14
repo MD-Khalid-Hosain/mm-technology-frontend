@@ -60,6 +60,7 @@ const DEMO_CUSTOMER = {
  *   body   { login, password, device_name: "storefront" }
  *   200 →  { token, customer: { id, name, email, phone } }
  *   401 / 422 → { message }
+ *   429 → { message }   (5 attempts per minute per login)
  */
 export async function loginCustomer(credentials: { login: string; password: string }): Promise<LoginResult> {
   const baseUrl = apiBase("auth");
@@ -81,6 +82,9 @@ export async function loginCustomer(credentials: { login: string; password: stri
     }
     if (response.status === 401 || response.status === 422) {
       return { ok: false, error: data.message ?? INVALID_CREDENTIALS };
+    }
+    if (response.status === 429) {
+      return { ok: false, error: data.message ?? "Too many login attempts. Please wait a minute and try again." };
     }
     throw new Error(`Login request failed with status ${response.status}`);
   }
@@ -117,6 +121,7 @@ const REGISTER_FIELD_KEYS: Record<string, RegisterField> = {
  *   body   { name, phone, email, password, password_confirmation }
  *   202 →  { verification: { id, phone, email, code_length, expires_in, resend_in } }   (phone/email masked)
  *   422 →  { message, errors: { phone: ["The phone has already been taken."], … } }
+ *   429 →  { message, retry_after }   (6 codes per mobile number per hour, resends included)
  */
 export async function registerCustomer(input: {
   name: string;
@@ -152,6 +157,9 @@ export async function registerCustomer(input: {
       return Object.keys(fieldErrors).length > 0
         ? { ok: false, fieldErrors }
         : { ok: false, error: data.message ?? "Please check your details and try again." };
+    }
+    if (response.status === 429) {
+      return { ok: false, error: data.message ?? "Too many codes were sent to this mobile number. Please try again later." };
     }
     throw new Error(`Register request failed with status ${response.status}`);
   }

@@ -10,7 +10,7 @@ import {
   SESSION_MAX_AGE,
   verifyRegistration,
 } from "@/lib/api/auth";
-import { isEmail, normalizeBdPhone, PASSWORD_MIN_LENGTH, safeRedirectPath } from "@/lib/validation";
+import { isEmail, normalizeBdPhone, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, safeRedirectPath } from "@/lib/validation";
 import type { LoginState, OtpResendState, OtpState, RegisterState } from "@/types/auth";
 
 const SERVER_UNREACHABLE = "We couldn't reach the server. Please try again in a moment.";
@@ -97,6 +97,8 @@ export async function register(_previous: RegisterState, formData: FormData): Pr
     fieldErrors.password = "Enter a password.";
   } else if (password.length < PASSWORD_MIN_LENGTH) {
     fieldErrors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  } else if (password.length > PASSWORD_MAX_LENGTH) {
+    fieldErrors.password = `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer.`;
   }
   if (!passwordConfirmation) {
     fieldErrors.passwordConfirmation = "Repeat your password.";

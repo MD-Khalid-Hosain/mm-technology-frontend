@@ -5,8 +5,11 @@ import { RotateCcw } from "lucide-react";
 import { AuthShell, authOutlineButtonClass } from "@/components/auth/AuthShell";
 import { FormAlert } from "@/components/auth/AuthFields";
 import { OtpForm } from "@/components/auth/OtpForm";
+import { SignedInRedirect } from "@/components/auth/SignedInRedirect";
+import { getCurrentSession } from "@/lib/api/account";
 import { DEV_OTP_CODE, getPendingRegistration } from "@/lib/api/auth";
 import { usesDevMock } from "@/lib/api/config";
+import { safeRedirectPath } from "@/lib/validation";
 
 export const metadata: Metadata = {
   title: "Verify Your Phone",
@@ -18,7 +21,7 @@ export const metadata: Metadata = {
  * static; the pending registration (masked phone/email, timers) is request
  * data and streams in.
  */
-export default function RegisterOtpPage({ params }: PageProps<"/register/otp/[id]">) {
+export default function RegisterOtpPage({ params, searchParams }: PageProps<"/register/otp/[id]">) {
   return (
     <AuthShell
       crumb="Verify Phone"
@@ -28,15 +31,21 @@ export default function RegisterOtpPage({ params }: PageProps<"/register/otp/[id
       subtitle="Almost done — enter the code we sent you."
     >
       <Suspense fallback={<OtpSkeleton />}>
-        <OtpPanel params={params} />
+        <OtpPanel params={params} searchParams={searchParams} />
       </Suspense>
     </AuthShell>
   );
 }
 
-async function OtpPanel({ params }: { params: PageProps<"/register/otp/[id]">["params"] }) {
+async function OtpPanel({ params, searchParams }: Pick<PageProps<"/register/otp/[id]">, "params" | "searchParams">) {
   const { id } = await params;
   const verification = await getPendingRegistration(id);
+
+  if (!verification && (await getCurrentSession())) {
+    // A correct code creates the account, closes the registration and signs the customer in.
+    // Setting the session cookie re-renders this page before the form can redirect, so do it here.
+    return <SignedInRedirect to={safeRedirectPath((await searchParams).next)} />;
+  }
 
   if (!verification) {
     return (

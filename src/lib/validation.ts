@@ -23,3 +23,6 @@ export function safeRedirectPath(value: unknown): string {
 
 /** Laravel's default `Password::min(8)` rule, mirrored for instant feedback. */
 export const PASSWORD_MIN_LENGTH = 8;
+
+/** bcrypt only uses the first 72 bytes, so Laravel refuses longer passwords. */
+export const PASSWORD_MAX_LENGTH = 72;

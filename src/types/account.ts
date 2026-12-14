@@ -7,6 +7,23 @@ export type AccountSession = {
   unreadNotifications: number;
 };
 
+/** One line of the reward points ledger (GET /api/account/reward-points). */
+export type RewardPointEntry = {
+  id: string;
+  /** Positive = earned, negative = spent. */
+  points: number;
+  /** e.g. "Earned on order #MM-100245". */
+  reason: string;
+  /** ISO date-time. */
+  createdAt: string;
+};
+
+export type RewardPointHistory = {
+  balance: number;
+  /** Newest first. */
+  entries: RewardPointEntry[];
+};
+
 export type DeliveryAddress = {
   name: string;
   phone: string;

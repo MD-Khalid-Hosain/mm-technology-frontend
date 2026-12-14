@@ -13,6 +13,7 @@ import type {
   OrderSummary,
   PasswordField,
   ProfileField,
+  RewardPointHistory,
   SavedBuild,
 } from "@/types/account";
 
@@ -22,10 +23,12 @@ import type {
  *   GET  /api/auth/me                → { customer, reward_points, unread_notifications }
  *   GET  /api/account/overview       → { …me, address, recent_orders }
  *   GET  /api/account/orders         → { data: OrderSummary[] }
+ *   GET  /api/account/reward-points  → { balance, data: RewardPointEntry[] }   (newest first)
  *   GET  /api/pc-builds              → { data: SavedBuild[] }
  *   PUT  /api/account/profile        { name, email }            → { customer } | 422
  *   PUT  /api/account/address        { name, phone, district, area, address } → { address } | 422
  *   PUT  /api/account/password       { current_password, password, password_confirmation } → 204 | 422
+ *                                    | 429 { message } (5 tries per minute per customer)
  *   POST /api/auth/logout            → 204
  * Feature "auth" (saved builds: "pc-builder"); while it is off (development only) a mock keeps data in memory.
  */
@@ -78,6 +81,10 @@ async function saveRequest<Field extends string>(
     const data = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]> };
     const fieldErrors = mapErrors(data.errors, keys);
     return Object.keys(fieldErrors).length ? { ok: false, fieldErrors } : { ok: false, error: data.message };
+  }
+  if (response.status === 429) {
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    return { ok: false, error: data.message ?? "Too many attempts. Please wait a minute and try again." };
   }
   throw new Error(`PUT ${path} failed with status ${response.status}`);
 }
@@ -155,6 +162,25 @@ export async function getOrders(token: string, session: AccountSession): Promise
     return ((await response.json()) as { data: OrderSummary[] }).data;
   }
   return devStore(session.customer.id).orders;
+}
+
+export async function getRewardPoints(token: string, session: AccountSession): Promise<RewardPointHistory> {
+  if (baseUrl()) {
+    const response = await apiFetch(token, "/api/account/reward-points");
+    if (!response.ok) {
+      throw new Error(`GET /api/account/reward-points failed with status ${response.status}`);
+    }
+    const data = (await response.json()) as { balance: number; data: RewardPointHistory["entries"] };
+    return { balance: data.balance, entries: data.data };
+  }
+  const { rewardPoints } = devStore(session.customer.id);
+  // The mock has no ledger: the demo account's starting points are shown as one entry.
+  return {
+    balance: rewardPoints,
+    entries: rewardPoints
+      ? [{ id: "dev-start", points: rewardPoints, reason: "Welcome bonus (demo account)", createdAt: "2026-01-01T06:00:00.000Z" }]
+      : [],
+  };
 }
 
 export async function getSavedBuilds(token: string, session: AccountSession): Promise<SavedBuild[]> {
