@@ -328,27 +328,79 @@ Feature tests for every rule and message above, guest and signed-in.
 ## B6 · Orders
 
 ```text
-Follow docs/frontend/backend-prompts.md "Ground rules". Uses the quote logic from B5 (extract it into a
-CartPricing service and call it from both endpoints). Types: OrderDetail in docs/frontend/types/account.ts.
+Follow docs/frontend/backend-prompts.md "Ground rules". Types: OrderSummary and OrderDetail in
+docs/frontend/types/account.ts; CartQuote in docs/frontend/types/cart.ts. Price orders with the existing
+App\Services\Checkout\CartPricing (B5) so an order always totals exactly what the last quote showed.
 
-- POST /api/orders (Bearer) { items, promo_code, reward_points, shipping_method, payment_method,
+Tables
+- orders: customer_id, number (unique), status (pending|processing|shipped|delivered|cancelled),
+  payment_status (unpaid|partial|paid|refunded), subtotal, promo_code, promo_discount, reward_points,
+  reward_discount, shipping_fee, total; shipping_method (id) + shipping_method_label, payment_method (id)
+  + payment_method_label (label snapshots, so renaming a method never changes old orders);
+  address snapshot (receiver_name, receiver_phone, district, area, address), note (max 500), timestamps.
+- order_lines: order_id, product_id (nullable, nullOnDelete), slug, name, image, price, original_price,
+  quantity, line_total (snapshots: a later price change or product delete never changes the order).
+- order_status_events: order_id, status, note, created_at (one row on create; the admin Orders
+  screen uses it later).
+- promo_code_usages: promo_code_id, customer_id, order_id (counts for usage_limit and per_customer_limit).
+- Order number: "MM-" + running number, starting at MM-100101. Take it inside the insert transaction
+  (counter row or max+1 with the unique index and retry), never reused.
+
+POST /api/orders (Bearer, customer token)
+  { items: [{ product_id, quantity }], promo_code, reward_points, shipping_method, payment_method,
     address: { name, phone, district, area, address }, note, save_address }
-  → 201 { order: { number }, payment_url? }   payment_url only for online payment (added in B8).
-  → 422 { message, errors } e.g. "Your cart is empty.", "Some products in your cart are no longer
-    available. Please review your cart.", or the promo/reward error from the quote.
-  In one DB transaction: re-price with CartPricing, lock and decrement stock, store the order with
-  price/name/image snapshots per line, record promo usage, write a negative reward-point transaction,
-  save the address when save_address is true. Order number "MM-" + 6 digits, starting at MM-100101.
-  New orders: status pending, paymentStatus unpaid.
-- GET /api/orders/{number} (Bearer, own orders only, else 404) → OrderDetail:
-  { id, number, placedAt, total, paymentStatus, status, lines: [{ productId, slug, name, image, price,
-    quantity, lineTotal }], subtotal, discount (promo + reward), shipping, shippingMethod (label),
-    paymentMethod (label), address, note? }
-Send an order confirmation SMS and email (queued). Feature tests: success, stock race (two orders for
-the last unit), promo limit, reward balance, ownership, totals equal the quote.
+  → 201 { order: { number }, payment_url? }   (payment_url only for online payment, from B8)
+  Validation (422; `message` = the first error itself, without Laravel's "(and 1 more error)"):
+  - items empty → "Your cart is empty."
+  - name min 2 / max 60 → "Enter the receiver's full name."; phone → ground rules normalising,
+    "Enter a valid 11-digit mobile number (01XXXXXXXXX)."; district / area required, max 60 →
+    "Enter your district or city." / "Enter your area or thana."; address min 5, max 200 →
+    "Enter your house, road and block / village."
+  - shipping_method not an active method → "Choose a delivery method."; payment_method not active →
+    "Choose a payment method."
+  - payment_method "online" until B8 → "Online payment is not available yet. Please choose Cash on Delivery."
+  - note max 500.
+  The frontend shows only `message` on this endpoint, so it must read well on its own.
+  Then, in ONE DB transaction:
+  1. Lock the products (lockForUpdate), the promo code row and the customer row (reward balance),
+     then price with CartPricing.
+  2. Refuse (422, nothing saved) when: hasUnavailable (unknown, inactive, out_of_stock or upcoming
+     products) → "Some products in your cart are no longer available. Please review your cart.";
+     an in_stock line asks for more than stock_quantity → "Only 2 left of <product name>. Please
+     update your cart." (stock 0 counts as unavailable: the message above); promoError or rewardError → that exact message.
+  3. Decrement stock_quantity for in_stock lines (pre_order lines don't touch stock). A product that
+     reaches 0 becomes out_of_stock.
+  4. Store the order, lines and first status event; record the promo usage; write a negative
+     reward_point_transactions row ("Used on order MM-100101") when points were used.
+  5. save_address true → save it as the customer's default address (B4).
+  After commit: CatalogChanged::notify() when any stock changed (the store shows stock status),
+  and queue the confirmation SMS (existing SMS service, under 160 characters, e.g.
+  "MM Technology: Order MM-100101 placed. Total Tk 72,070. We will call you to confirm.") and an
+  email when the customer has one.
+  New orders: status pending, payment_status unpaid. Reward points are not earned here (later, when
+  an order is delivered).
+  429 { message: "Too many orders in a short time. Please wait a minute and try again." }
+  (10 per minute per customer).
+
+GET /api/orders/{number} (Bearer; the customer's own orders only, anything else 404) → OrderDetail:
+  { id, number, placedAt, total, paymentStatus, status,
+    lines: [{ productId, slug, name, image, price, quantity, lineTotal }],
+    subtotal, discount (promo + reward), shipping, shippingMethod (label), paymentMethod (label),
+    address: { name, phone, district, area, address }, note? (omit when empty) }
+  productId of a deleted product: keep the stored id as a string.
+
+Fill the B4 endpoints that were waiting for orders:
+- GET /api/account/orders → { data: OrderSummary[] } newest first.
+- GET /api/account/overview → recent_orders = the latest 5 OrderSummary.
+
+Feature tests: order placed and totals equal the quote (with promo, points and shipping); the
+422 cases and messages above; two customers racing for the last unit (one succeeds, the other gets
+the unavailable message and nothing is saved); promo usage_limit and per_customer_limit;
+reward balance after an order; the snapshots survive a price change; another customer's order is 404;
+401 without a token; account orders and overview list the new order.
 ```
 
-## F3 · Frontend: cart, checkout and orders from Laravel
+## F3 · Frontend: cart, checkout and orders from Laravel ✅ done
 
 ```text
 Turn on the "cart" and "orders" features against Laravel (docs/backend-prompts.md B5/B6). Load shipping
@@ -446,8 +498,7 @@ Follow docs/frontend/backend-prompts.md "Ground rules". Admin endpoints under /a
 an admin token and a permission per action. Build them one module at a time, each with tests:
 1. Categories and brands: build exactly the contract in "B10.1 · Admin categories & brands API" below.
 2. Products: build exactly the contract in "B10.2 · Admin products API" below (the admin screens use it).
-3. Orders: list/filter, detail, change status (pending → processing → shipped → delivered, or cancelled
-   with stock and points returned), payment status, internal notes; customer SMS on status change.
+3. Orders: build exactly the contract in "B10.3 · Admin orders API" below.
 4. Customers: list, detail with orders, block/unblock.
 5. Promo codes, shipping methods, payment methods, flash sale end time.
 6. Staff and roles (super_admin only).
@@ -595,6 +646,72 @@ Feature tests: list filters/sort/pagination, create with images and specs, updat
 and removed images, every 422 message above, bulk actions, permission checks.
 ```
 
+## B10.3 · Admin orders API
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules" and the B9/B10 admin rules (admin token,
+permission per action, 403 "Your account doesn't have permission to do this."). Types: AdminOrderQuery,
+AdminOrderListItem, AdminOrderList, AdminOrder, AdminOrderEvent, AdminOrderNote in
+docs/frontend/types/admin-order.ts. Orders, order_lines and order_status_events come from B6.
+
+Permissions: orders.view (super_admin, manager, staff) for the GETs; orders.manage (super_admin,
+manager) for every change. Add them to AdminRoles and re-sync the roles.
+
+New table: order_notes (order_id, admin_id nullable, body text, created_at). order_status_events gets
+admin_id (nullable; null = placed by the customer or a system job) and notified (bool) if B6 lacks them.
+
+- GET /api/admin/orders?q=&status=&payment_status=&period=&sort=&page=&per_page=
+  → { data: AdminOrderListItem[], meta: { total, page, perPage, pageCount, statusCounts } }
+  - q: order number contains q (case-insensitive), OR every word in the receiver name, OR (4+ digits)
+    the receiver phone or account phone contains those digits.
+  - status: pending|processing|shipped|delivered|cancelled; payment_status: unpaid|partial|paid|refunded.
+  - period: today (since midnight Asia/Dhaka) | 7d | 30d (the last 7 / 30 × 24 hours).
+  - sort: placed | -placed | total | -total, default -placed. per_page 10|20|50|100 (default 20);
+    page clamped to 1..pageCount; pageCount at least 1.
+  - statusCounts = { all, pending, processing, shipped, delivered, cancelled } with q, payment_status and
+    period applied but NOT status (the tabs above the list show them).
+  - AdminOrderListItem = { id, number, placedAt, customerName (receiver name), customerPhone (receiver
+    phone), itemCount (units), total, paymentStatus, paymentMethod (label), status }.
+- GET /api/admin/orders/{number} → { data: AdminOrder } | 404
+  AdminOrder = { id, number, placedAt, updatedAt, status, paymentStatus,
+    customer: { id, name, phone, email (null if none) } | null (account deleted),
+    address: { name, phone, district, area, address }, lines: [{ productId (null once the product is
+    deleted), slug, name, image, price, quantity, lineTotal }], subtotal,
+    promo: { code, discount } | null, reward: { points, discount } | null, shipping, total,
+    shippingMethod (label), paymentMethod (label), note? (customer's note; omit when empty),
+    allowedStatuses (where it may go now, see below), events (oldest first), notes (newest first) }
+  AdminOrderEvent = { id, status, note (null if none), by (admin name, or "Customer" for the placing
+    event, "System" for jobs), notified, createdAt }. AdminOrderNote = { id, body, by, createdAt }.
+- POST /api/admin/orders/{number}/status { status, note (nullable, max 500), notify_customer (bool) }
+  → 200 { data: AdminOrder } | 404 | 422 errors.status
+  Allowed moves (also returned as allowedStatuses, in this order):
+    pending → processing, cancelled; processing → shipped, cancelled; shipped → delivered, cancelled;
+    delivered and cancelled are final.
+  Anything else → 422 "This order can't move from Delivered to Processing." (Title Case labels).
+  In one transaction with the order row locked: set the status, add an order_status_events row
+  (admin_id, note, notified).
+  Cancelling also: puts the units back (stock_quantity += quantity for lines whose product still exists
+  and has tracked stock; an out_of_stock product whose quantity is now above 0 becomes in_stock);
+  returns used reward points (positive reward_point_transactions row "Returned from cancelled order
+  MM-100102"); deletes the promo_code_usages row so the code counts as unused; then
+  CatalogChanged::notify(). Payment status is not changed (staff set Refunded themselves).
+  notify_customer true → queue an SMS (under 160 characters, Tk for the Taka sign):
+    processing "MM Technology: Your order MM-100102 is confirmed and being prepared."
+    shipped    "MM Technology: Your order MM-100102 is on the way."
+    delivered  "MM Technology: Your order MM-100102 has been delivered. Thank you for shopping with us."
+    cancelled  "MM Technology: Your order MM-100102 has been cancelled. Questions? Call 09609663284."
+  Reward points are not earned on delivery yet (needs the earning rule; a later step).
+- PUT /api/admin/orders/{number}/payment-status { payment_status } → 200 { data: AdminOrder } | 404 | 422
+  Any status may be set. When it changes, also add an order note by the admin:
+  "Payment status changed from Unpaid to Paid." (labels: Unpaid, Partially Paid, Paid, Refunded).
+- POST /api/admin/orders/{number}/notes { body } → 201 { data: AdminOrder } | 404 | 422
+  body required ("Write a note first."), max 1000 ("Keep the note to 1000 characters or fewer.").
+The customer's own pages (GET /api/orders/{number}, /api/account/orders, overview) show the new status.
+Feature tests: list q/status/payment/period/sort/pagination and statusCounts; detail shape; every
+allowed and refused move; cancel returns stock, points and promo usage; SMS queued only when asked;
+payment change writes the note; notes 422s; 403 for staff on changes; 404 for an unknown number.
+```
+
 ## B11 · Production hardening
 
 ```text
@@ -611,5 +728,5 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 These are linked or planned but not designed yet, so their backend steps are not included:
 forgot / reset password (the login page links to /forgot-password, which has no page), notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
-wishlist and compare sync to the account, and the admin screens after Categories & Brands (A3–A8). Design each one first,
+wishlist and compare sync to the account, and the admin screens after Products and Orders (Customers, Promo Codes, Flash Sale, Homepage, Settings, PC Builder, Staff & Roles). Design each one first,
 then write its backend prompt in the same style.
