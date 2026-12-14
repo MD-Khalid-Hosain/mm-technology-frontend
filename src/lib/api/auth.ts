@@ -467,7 +467,8 @@ export async function getPasswordReset(id: string): Promise<PasswordReset | null
       headers: { Accept: "application/json" },
       cache: "no-store",
     });
-    if (response.status === 404 || response.status === 410) {
+    // 403: the account was blocked after the reset started (B10.4): treat it as closed.
+    if (response.status === 403 || response.status === 404 || response.status === 410) {
       return null;
     }
     if (!response.ok) {
@@ -500,6 +501,7 @@ export async function getPasswordReset(id: string): Promise<PasswordReset | null
  *   200 →  { reset }   (verified: true, expires_in: seconds left to set the password)
  *   422 →  { message: "The code is incorrect. 2 attempts left." }
  *   404 / 410 / 429 → { message }   (expired, unknown, or too many attempts: start over)
+ *   403 →  { message }   (the account was blocked after the reset started, B10.4)
  */
 export async function verifyPasswordResetCode(id: string, code: string): Promise<CodeResult> {
   const baseUrl = apiBase("auth");
@@ -517,6 +519,9 @@ export async function verifyPasswordResetCode(id: string, code: string): Promise
     }
     if (response.status === 422) {
       return { ok: false, error: data.message ?? INVALID_CODE };
+    }
+    if (response.status === 403) {
+      return { ok: false, closed: true, error: data.message ?? ACCOUNT_BLOCKED };
     }
     if (response.status === 404 || response.status === 410 || response.status === 429) {
       return { ok: false, closed: true, error: data.message ?? RESET_CLOSED };
@@ -574,6 +579,9 @@ export async function resendPasswordResetCode(id: string): Promise<CodeResult> {
     }
     if (response.status === 429 || response.status === 409) {
       return { ok: false, error: data.message ?? "Please wait a moment before requesting a new code." };
+    }
+    if (response.status === 403) {
+      return { ok: false, closed: true, error: data.message ?? ACCOUNT_BLOCKED };
     }
     if (response.status === 404 || response.status === 410) {
       return { ok: false, closed: true, error: data.message ?? RESET_CLOSED };
@@ -653,6 +661,7 @@ export async function resetPassword(id: string, password: string): Promise<NewPa
         ? { ok: false, fieldErrors }
         : { ok: false, error: data.message ?? "Please choose a different password." };
     }
+    // 403: code not verified yet, or the account was blocked meanwhile (B10.4): Laravel's message says which.
     if (response.status === 403 || response.status === 404 || response.status === 410) {
       return { ok: false, closed: true, error: data.message ?? RESET_CLOSED };
     }

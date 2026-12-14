@@ -896,6 +896,10 @@ A blocked customer, on the store API (message exactly
 - POST /api/auth/login → 403 { message } when the password is right (a wrong password still gets the
   normal 401, so the message never reveals a block to someone guessing).
 - POST /api/auth/password/forgot (B3.1) → 403 { message }.
+- Password resets started before the block: blocking CLOSES all the customer's open password_resets
+  (GET /api/auth/password/reset/{id} → 410 afterwards), and POST …/reset/{id}/verify, …/resend and
+  POST …/reset/{id} (the new password) also refuse a blocked customer with 403 { message } (covers a
+  block that lands between two steps). A blocked customer must never get a new password or a token.
 - Any Bearer customer route → 401 (the tokens are gone); a token that somehow survives → 403 { message }
   from a middleware on the customer routes.
 - POST /api/orders → 403 { message } (covered by the middleware).
@@ -904,7 +908,8 @@ A blocked customer, on the store API (message exactly
 Feature tests: list q (name words, email, phone digits), status, period, every sort, pagination and
 statusCounts; detail numbers (cancelled orders excluded from spent and average; latest 10 orders and reward
 entries); block 422 / 409 and unblock 409; tokens deleted on block; blocked login 403 only with the right
-password, forgot 403, customer routes refused; unblock lets them log in again; 403 for staff on block /
+password, forgot 403, customer routes refused; a reset started before the block is closed (410) and its
+verify / resend / new-password steps get 403 (password unchanged, no token); unblock lets them log in again; 403 for staff on block /
 unblock; 404 for an unknown id.
 ```
 

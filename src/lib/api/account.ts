@@ -107,7 +107,8 @@ export const getCurrentSession = cache(async (): Promise<AccountSession | null> 
 
   if (baseUrl()) {
     const response = await apiFetch(token, "/api/auth/me");
-    if (response.status === 401) {
+    // 401: expired or revoked; 403: the account was blocked (B10.4). Both are signed out.
+    if (response.status === 401 || response.status === 403) {
       return null;
     }
     if (!response.ok) {
