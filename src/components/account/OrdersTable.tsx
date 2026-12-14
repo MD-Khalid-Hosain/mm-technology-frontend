@@ -9,7 +9,8 @@ const statusStyle: Record<OrderStatus, { label: string; className: string }> = {
   cancelled: { label: "Cancelled", className: "bg-danger/10 text-danger" },
 };
 
-const paymentLabel: Record<PaymentStatus, string> = {
+/** Customer-facing payment status labels. */
+export const paymentLabel: Record<PaymentStatus, string> = {
   unpaid: "Unpaid",
   partial: "Partially paid",
   paid: "Paid",

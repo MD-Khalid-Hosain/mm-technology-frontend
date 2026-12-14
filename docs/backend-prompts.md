@@ -17,7 +17,7 @@ Every endpoint, field name and error message below comes from the frontend code
 4. After a backend step, run its **frontend prompt** (marked "Frontend") in the frontend repo
    to switch that area from mock data to Laravel.
 
-Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B3.1 → F2.1 → B4 → B5 → B6 → F3 → B7 → F4 → B8 → F5 → B9 → B10 → B11.
+Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B3.1 → F2.1 → B4 → B5 → B6 → F3 → B7 → F4 → B8 → F5 → B8.1 → F5.1 → B9 → B10 → B11.
 
 ---
 
@@ -532,6 +532,66 @@ Feature tests with a faked gateway.
 On /checkout/success/[number], read ?payment=success|failed|cancelled and show the right message.
 For failed or cancelled, offer "Try payment again" (Laravel endpoint returning a new payment_url) and
 "Pay with Cash on Delivery" if the backend allows switching.
+```
+
+---
+
+## B8.1 · Retry payment / switch to Cash on Delivery
+
+The result page (`/checkout/success/{number}?payment=failed|cancelled`, F5) will offer two buttons on an
+online order that is still waiting for payment: **Try payment again** and **Pay with Cash on Delivery**.
+They are designed but not built: they need these endpoints.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules". Builds on B6 (orders) and B8 (online payment).
+
+Who may call: the customer who owns the order (Bearer, customer token). Another customer's order or an
+unknown number → 404, no token → 401. Both actions are only for a "payable" order:
+payment_method "online", status pending, payment_status unpaid, and its reservation not yet over.
+
+OrderDetail (GET /api/orders/{number}) gains two keys, so the page knows when to show the buttons:
+- paymentMethodId: the method id ("cod" | "online"); paymentMethod stays the label.
+- payBefore: ISO date-time when the reservation ends; only on a payable order, omitted otherwise.
+
+POST /api/orders/{number}/payment/retry (Bearer) → 200 { payment_url }
+  Starts a new gateway session for the order total (B8's PaymentGateway); the customer is sent to
+  payment_url and comes back to /checkout/success/{number}?payment=… as in B8.
+  Each retry restarts the 30-minute reservation (the B8 cancel job uses the new payBefore).
+  → 409 { message } when the order is not payable:
+    "This order has already been paid."                (payment_status paid)
+    "This order was cancelled. Please place a new order." (status cancelled, incl. after the 30 minutes)
+    "This order is no longer waiting for online payment." (anything else)
+  → 429 { message: "Too many payment attempts. Please call us on 09609663284." }
+    at most 3 retries per order.
+  → 503 { message: "Online payment is unavailable right now. Please try again shortly or pay with Cash on Delivery." }
+    when the gateway cannot create a session.
+
+POST /api/orders/{number}/payment/cash-on-delivery (Bearer) → 200 OrderDetail (the updated order)
+  Switches the order to Cash on Delivery: payment_method "cod" with its current label snapshot,
+  payBefore cleared (the cancel job skips it), the order stays pending / unpaid. Add an
+  order_status_events row with note "Payment method changed to Cash on Delivery by the customer."
+  (the admin timeline shows it), and send the same "order placed" SMS as B6.
+  → 409 { message } as above when the order is not payable, or when Cash on Delivery is not an active
+    payment method: "Cash on Delivery isn't available for this order. Please call us on 09609663284."
+
+Late payments: if a gateway payment for an earlier session of the order succeeds after a retry or after the
+switch to Cash on Delivery, still record it and set payment_status paid (payment_method back to "online"),
+with an order_status_events note, so no money is lost; a second successful session for an already paid
+order is recorded and flagged for refund in the admin note, never charged silently.
+
+Feature tests: retry returns a payment_url and moves payBefore; the 409 cases and messages; the 4th
+retry → 429; switching to Cash on Delivery (event row, SMS queued, cancel job skips it); another
+customer's order → 404; late successful payment after the switch → paid.
+```
+
+## F5.1 · Frontend: retry payment buttons
+
+```text
+After B8.1: on /checkout/success/{number} with ?payment=failed|cancelled, when the order has
+paymentMethodId "online", status pending, paymentStatus unpaid and payBefore in the future, show
+"Try payment again" (POST …/payment/retry, then send the browser to payment_url) and
+"Pay with Cash on Delivery" (POST …/payment/cash-on-delivery, then show the normal confirmation).
+Show the time left until payBefore, and the 409 / 429 / 503 messages as they come.
 ```
 
 ---

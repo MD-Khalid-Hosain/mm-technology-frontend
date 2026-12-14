@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Phone, XCircle } from "lucide-react";
+import { paymentLabel } from "@/components/account/OrdersTable";
 import { ProductImage } from "@/components/product/ProductImage";
 import { Container } from "@/components/ui/Container";
 import { getOrderDetail } from "@/lib/api/cart";
 import { requireSession } from "@/lib/api/account";
 import { productHref } from "@/lib/catalog";
 import { formatBdt } from "@/lib/format";
+import { siteContact } from "@/lib/site";
+import type { OrderDetail } from "@/types/account";
 
 export const metadata: Metadata = {
   title: "Order Placed",
@@ -17,17 +20,44 @@ export const metadata: Metadata = {
 
 type Props = PageProps<"/checkout/success/[number]">;
 
-export default function OrderPlacedPage({ params }: Props) {
+/*
+ * Order confirmation. After online payment Laravel sends the customer back to
+ * /checkout/success/{number}?payment=success|failed|cancelled. The order's
+ * paymentStatus is the source of truth; ?payment only says how they came back.
+ */
+export default function OrderPlacedPage({ params, searchParams }: Props) {
   return (
     <Container className="py-6 md:py-10">
       <Suspense fallback={<div className="mx-auto h-[560px] max-w-3xl animate-pulse rounded-lg border border-border bg-white motion-reduce:animate-none" aria-hidden />}>
-        <OrderPlaced params={params} />
+        <OrderPlaced params={params} searchParams={searchParams} />
       </Suspense>
     </Container>
   );
 }
 
-async function OrderPlaced({ params }: { params: Props["params"] }) {
+/**
+ * - placed: no ?payment (Cash on Delivery): the confirmation as it always was.
+ * - paid: payment received (whatever ?payment says).
+ * - confirming: back with ?payment=success, but the gateway has not confirmed it yet.
+ * - failed / cancelled: the payment did not go through; the order waits 30 minutes.
+ * - closed: the order was cancelled meanwhile (e.g. after those 30 minutes).
+ */
+type Outcome = "placed" | "paid" | "confirming" | "failed" | "cancelled" | "closed";
+
+function outcomeOf(order: OrderDetail, payment: unknown): Outcome {
+  if (order.paymentStatus === "paid") {
+    return "paid";
+  }
+  if (payment !== "success" && payment !== "failed" && payment !== "cancelled") {
+    return "placed";
+  }
+  if (order.status === "cancelled") {
+    return "closed";
+  }
+  return payment === "success" ? "confirming" : payment;
+}
+
+async function OrderPlaced({ params, searchParams }: { params: Props["params"]; searchParams: Props["searchParams"] }) {
   const { number } = await params;
   const { token, session } = await requireSession(`/checkout/success/${encodeURIComponent(number)}`);
   const order = await getOrderDetail(token, session, number);
@@ -35,18 +65,83 @@ async function OrderPlaced({ params }: { params: Props["params"] }) {
     notFound();
   }
 
+  const payment = (await searchParams).payment;
+  const outcome = outcomeOf(order, Array.isArray(payment) ? payment[0] : payment);
+  const unpaid = outcome === "failed" || outcome === "cancelled";
+
   const row = "flex justify-between gap-3 text-sm";
+  const orderNumber = <strong className="text-foreground">#{order.number}</strong>;
+  const callUs = (
+    <a href={siteContact.hotlineHref} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+      <Phone className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+      {siteContact.hotlineLabel}
+    </a>
+  );
+
   return (
     <div className="mx-auto max-w-3xl overflow-hidden rounded-lg border border-border bg-white shadow-[0_8px_24px_rgba(9,43,80,0.06)]">
       <div className="flex flex-col items-center border-b border-border px-6 py-8 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10 text-success">
-          <CheckCircle2 className="h-9 w-9" strokeWidth={2} aria-hidden />
-        </span>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-navy">Thank you for your order!</h1>
-        <p className="mt-1.5 text-sm text-muted">
-          Order <strong className="text-foreground">#{order.number}</strong> has been placed. We&apos;ll call{" "}
-          <strong className="text-foreground">{order.address.phone}</strong> to confirm it.
-        </p>
+        {unpaid ? (
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-orange/10 text-brand-orange">
+            <AlertTriangle className="h-9 w-9" strokeWidth={2} aria-hidden />
+          </span>
+        ) : outcome === "closed" ? (
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-danger/10 text-danger">
+            <XCircle className="h-9 w-9" strokeWidth={2} aria-hidden />
+          </span>
+        ) : (
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10 text-success">
+            <CheckCircle2 className="h-9 w-9" strokeWidth={2} aria-hidden />
+          </span>
+        )}
+
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-navy">
+          {unpaid ? "Payment not completed" : outcome === "closed" ? "Order cancelled" : "Thank you for your order!"}
+        </h1>
+
+        {unpaid ? (
+          <p className="mt-1.5 max-w-xl text-sm text-muted">
+            {outcome === "cancelled" ? "You cancelled the payment." : "Your payment didn’t go through."} Your order{" "}
+            {orderNumber} is reserved for 30 minutes; after that it is cancelled.
+          </p>
+        ) : outcome === "closed" ? (
+          <p className="mt-1.5 max-w-xl text-sm text-muted">
+            Order {orderNumber} has been cancelled because the payment wasn&apos;t completed.
+          </p>
+        ) : (
+          <p className="mt-1.5 text-sm text-muted">
+            Order {orderNumber} has been placed. We&apos;ll call{" "}
+            <strong className="text-foreground">{order.address.phone}</strong> to confirm it.
+          </p>
+        )}
+
+        {outcome === "paid" && (
+          <p
+            role="status"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/5 px-3.5 py-1.5 text-sm font-semibold text-success"
+          >
+            <CheckCircle2 className="h-4 w-4" strokeWidth={2.25} aria-hidden />
+            Payment received.
+          </p>
+        )}
+        {outcome === "confirming" && (
+          <p
+            role="status"
+            className="mt-4 flex max-w-xl items-start gap-2 rounded-md border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-left text-[13px] text-primary"
+          >
+            <Clock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden />
+            <span>
+              We&apos;re waiting for the payment provider to confirm your payment. This usually takes a minute: refresh
+              this page to check.
+            </span>
+          </p>
+        )}
+        {(unpaid || outcome === "closed" || outcome === "confirming") && (
+          <p className="mt-3 text-sm text-muted">
+            {outcome === "closed" ? "Money taken from your account? Call us on " : "Need help? Call us on "}
+            {callUs}
+          </p>
+        )}
       </div>
 
       <div className="grid gap-6 p-6 sm:grid-cols-2">
@@ -66,6 +161,12 @@ async function OrderPlaced({ params }: { params: Props["params"] }) {
             {order.shippingMethod}
             <br />
             {order.paymentMethod}
+            <br />
+            <span className="text-muted">Payment status:</span>{" "}
+            {/* Neutral when unpaid: that is normal for Cash on Delivery. */}
+            <span className={`font-semibold ${order.paymentStatus === "paid" ? "text-success" : "text-foreground"}`}>
+              {paymentLabel[order.paymentStatus]}
+            </span>
           </p>
         </section>
       </div>
