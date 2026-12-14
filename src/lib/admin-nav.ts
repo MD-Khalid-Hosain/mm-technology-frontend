@@ -51,7 +51,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   {
     title: "Sales",
     items: [
-      { label: "Orders", href: "/admin/orders", icon: ShoppingBag, soon: true },
+      { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
       { label: "Customers", href: "/admin/customers", icon: Users, soon: true },
     ],
   },

@@ -90,3 +90,8 @@ export function StockBadge({ status }: { status: StockStatus }) {
 }
 
 export const stockStatusOptions = Object.entries(stockStatus).map(([value, { label }]) => ({ value, label }));
+
+export const orderStatusOptions = Object.entries(orderStatus).map(([value, { label }]) => ({ value, label }));
+export const paymentStatusOptions = Object.entries(paymentStatus).map(([value, { label }]) => ({ value, label }));
+export const orderStatusLabel = (status: OrderStatus) => orderStatus[status].label;
+export const paymentStatusLabel = (status: PaymentStatus) => paymentStatus[status].label;
