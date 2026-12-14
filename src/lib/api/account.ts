@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { DEMO_PASSWORD, readDevToken, SESSION_COOKIE } from "@/lib/api/auth";
+import { demoPassword, readDevToken, SESSION_COOKIE, setDemoPassword } from "@/lib/api/auth";
 import { apiBase, type ApiFeature } from "@/lib/api/config";
 import type { Customer } from "@/types/auth";
 import type {
@@ -246,8 +246,11 @@ export async function changePassword(
   }
   assertDevMock();
   // The mock knows only the demo account's password; other mock accounts accept any.
-  if (customer.id === "demo" && input.currentPassword !== DEMO_PASSWORD) {
-    return { ok: false, fieldErrors: { currentPassword: "Your current password is incorrect." } };
+  if (customer.id === "demo") {
+    if (input.currentPassword !== demoPassword()) {
+      return { ok: false, fieldErrors: { currentPassword: "Your current password is incorrect." } };
+    }
+    setDemoPassword(input.password);
   }
   return { ok: true };
 }

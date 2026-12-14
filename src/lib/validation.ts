@@ -18,7 +18,7 @@ export function safeRedirectPath(value: unknown): string {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
     return "/";
   }
-  return /^\/(login|register)(?:[/?#]|$)/.test(value) ? "/" : value;
+  return /^\/(login|register|forgot-password)(?:[/?#]|$)/.test(value) ? "/" : value;
 }
 
 /** Laravel's default `Password::min(8)` rule, mirrored for instant feedback. */

@@ -17,7 +17,7 @@ Every endpoint, field name and error message below comes from the frontend code
 4. After a backend step, run its **frontend prompt** (marked "Frontend") in the frontend repo
    to switch that area from mock data to Laravel.
 
-Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B4 → B5 → B6 → F3 → B7 → F4 → B8 → F5 → B9 → B10 → B11.
+Order: B0 → F0 → B1 → B2 → F1 → B3 → F2 → B3.1 → F2.1 → B4 → B5 → B6 → F3 → B7 → F4 → B8 → F5 → B9 → B10 → B11.
 
 ---
 
@@ -260,6 +260,72 @@ docs/backend-prompts.md B3/B4.
 Remove nothing; the dev mocks stay for when the features are off. Show the reward points history on
 /user/reward-points from GET /api/account/reward-points. Test register → OTP → profile, login with phone
 and with email, wrong password, profile/address/password forms, logout, and the header account menu.
+```
+
+## B3.1 · Forgot / reset password (SMS code)
+
+The frontend pages are built: `/forgot-password` (mobile number or email), then
+`/forgot-password/{id}` (the code, then the new password on the same page). They call the endpoints
+below from `src/lib/api/auth.ts`. The reset object reuses the registration verification shape plus `verified`
+(`docs/frontend/types/auth.ts` → `PasswordReset`).
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules" and reuse the B3 OTP pieces (SmsSender, code mail,
+4-digit code, hashing, timers). A password reset happens in three calls:
+
+- POST /api/auth/password/forgot  { login }   login = email or 01XXXXXXXXX (normalise phones as in B3)
+  → 202 { reset: { id, phone, email, code_length, expires_in, resend_in, verified: false } }
+    id = uuid; phone and email MASKED as in B3 ("017******78", "ra***@example.com"); email "" (or null) when
+    the account has none. Send the code by SMS to the account's phone, and by email when it has one.
+  → 422 errors.login "We couldn't find an account with that mobile number or email address."
+    (registration already reveals whether a number is taken, so there is nothing to hide here;
+    a blocked or deleted account gets the same message).
+  → 422 errors.login "Enter a valid email or an 11-digit mobile number (01XXXXXXXXX)." when it is neither.
+  → 429 { message: "Too many codes were sent to this account. Please try again in N minutes.", retry_after }
+    at most 6 codes per account per hour, first sends and resends together.
+  Store a password_resets row (not Laravel's password_reset_tokens table): uuid, customer_id, code hash,
+  expires_at (10 min), resend_available_at (30 s), attempts_left (5), verified_at (null).
+  A new forgot request for the same account closes its earlier open resets.
+
+- GET /api/auth/password/reset/{id} → 200 { reset } | 404 (unknown) | 410 (expired, used or closed).
+  While not verified: expires_in = seconds until the code expires (an expired code is still 200, so the
+  customer can resend). Once verified: expires_in = seconds left to choose the password; when that runs
+  out → 410.
+
+- POST /api/auth/password/reset/{id}/verify  { code }
+  → 200 { reset } with verified: true and expires_in reset to 10 minutes (time to choose the password).
+    Verifying an already verified reset returns the same 200.
+  → 422 { message: "The code is incorrect. 2 attempts left." } (or "This code has expired. Please request a new code.")
+  → 422 errors.code "Enter the full code we sent you." when the code is not 4 digits.
+  → 410 / 404 / 429 { message } when it can no longer be completed: the 5th wrong code closes the reset with
+    "Too many incorrect attempts. Please request a new code."; 404 and 410 use
+    "This reset link has expired. Please request a new code."
+
+- POST /api/auth/password/reset/{id}/resend → 200 { reset } (new code, old one stops working)
+  → 429 { message: "Please wait 25s before requesting a new code.", retry_after } (30 s wait, plus the
+    hourly limit above) | 409 { message: "This code has already been confirmed. Choose your new password." }
+    | 404 / 410.
+
+- POST /api/auth/password/reset/{id}  { password, password_confirmation, device_name }
+  → 200 { token, customer }: saves the new password (8–72 characters, as in B3), closes the reset,
+    REVOKES ALL the customer's existing tokens (signs out every other device), then issues a new token.
+    Send an SMS "Your MM Technology password was changed. If this wasn't you, call 09609663284."
+    (and the same by email when the account has one).
+  → 422 errors.password / errors.password_confirmation (same messages as B3 registration).
+  → 403 { message: "Please confirm the code first." } when the reset is not verified.
+  → 404 / 410 { message: "This reset link has expired. Please request a new code." }
+
+Feature tests for every path above: unknown account, phone and email login, masked fields, wrong code and
+attempts, expiry, resend wait and hourly limit, verify then reset, reset without verify (403), reset after
+the 10 minutes (410), old password stops working, new one logs in, other tokens revoked, used reset → 410.
+```
+
+## F2.1 · Frontend: forgot password from Laravel ✅ built (waiting for B3.1)
+
+```text
+Nothing to switch: the pages use the "auth" feature, which is already on Laravel. After B3.1, test
+phone and email, wrong code, resend, the new password form errors, signing in with the new password,
+and that the old password and other sessions stop working.
 ```
 
 ## B4 · Customer account
@@ -726,7 +792,7 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 ## Still to design in the frontend (not in these prompts)
 
 These are linked or planned but not designed yet, so their backend steps are not included:
-forgot / reset password (the login page links to /forgot-password, which has no page), notifications and
+notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
 wishlist and compare sync to the account, and the admin screens after Products and Orders (Customers, Promo Codes, Flash Sale, Homepage, Settings, PC Builder, Staff & Roles). Design each one first,
 then write its backend prompt in the same style.

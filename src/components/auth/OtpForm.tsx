@@ -3,7 +3,7 @@
 import { Suspense, useActionState, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
-import { resendOtp, verifyOtp } from "@/app/(store)/(auth)/actions";
+import { resendOtp, resendResetCode, verifyOtp, verifyResetCode } from "@/app/(store)/(auth)/actions";
 import { FormAlert, NextField, SubmitButton } from "@/components/auth/AuthFields";
 import { authOutlineButtonClass } from "@/components/auth/AuthShell";
 import { useSignedInRedirect } from "@/lib/use-signed-in-redirect";
@@ -14,14 +14,42 @@ function expiryText(seconds: number) {
   return seconds >= 60 ? `Expires in about ${Math.ceil(seconds / 60)} min.` : `Expires in ${seconds}s.`;
 }
 
+/** What differs between the registration code and the password reset code. */
+const kinds = {
+  register: {
+    verify: verifyOtp,
+    resend: resendOtp,
+    submitLabel: "Verify & Create Account",
+    startOverHref: "/register",
+    startOverPrompt: "Wrong details?",
+  },
+  "password-reset": {
+    verify: verifyResetCode,
+    resend: resendResetCode,
+    submitLabel: "Verify Code",
+    startOverHref: "/forgot-password",
+    startOverPrompt: "Wrong account?",
+  },
+};
+
 /**
- * Step 2 of registration: the one-time code sent to the customer's mobile and
- * email. One real input sits over the digit boxes, so paste, SMS autofill
- * (autocomplete="one-time-code") and backspace all work natively.
+ * The one-time code sent to the customer's mobile (and email): step 2 of
+ * registration, or of a password reset. One real input sits over the digit
+ * boxes, so paste, SMS autofill (autocomplete="one-time-code") and backspace
+ * all work natively.
  */
-export function OtpForm({ verification, devCode }: { verification: PendingRegistration; devCode?: string }) {
-  const [state, verifyAction, verifying] = useActionState<OtpState, FormData>(verifyOtp, {});
-  const [resendState, resendAction, resending] = useActionState<OtpResendState, FormData>(resendOtp, {});
+export function OtpForm({
+  kind = "register",
+  verification,
+  devCode,
+}: {
+  kind?: keyof typeof kinds;
+  verification: PendingRegistration;
+  devCode?: string;
+}) {
+  const config = kinds[kind];
+  const [state, verifyAction, verifying] = useActionState<OtpState, FormData>(config.verify, {});
+  const [resendState, resendAction, resending] = useActionState<OtpResendState, FormData>(config.resend, {});
   const length = verification.codeLength;
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -77,13 +105,15 @@ export function OtpForm({ verification, devCode }: { verification: PendingRegist
     return (
       <div className="mt-6 space-y-5">
         <FormAlert message={state.error} />
-        <Link href="/register" className={authOutlineButtonClass}>
+        <Link href={config.startOverHref} className={authOutlineButtonClass}>
           <RotateCcw className="h-4 w-4" strokeWidth={2.5} aria-hidden />
           Start over
         </Link>
       </div>
     );
   }
+
+  const sentTo = verification.email ? "your mobile & email address" : "your mobile";
 
   return (
     <div className="mt-6">
@@ -92,14 +122,18 @@ export function OtpForm({ verification, devCode }: { verification: PendingRegist
         className="flex items-start gap-2 rounded-md border border-success/25 bg-success/5 px-3.5 py-3 text-sm text-success"
       >
         <CheckCircle2 className="mt-px h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden />
-        {resent
-          ? "A new code has been sent to your mobile & email address."
-          : "A code has been sent to your mobile & email address."}
+        {resent ? `A new code has been sent to ${sentTo}.` : `A code has been sent to ${sentTo}.`}
       </p>
 
       <p className="mt-3 text-[13px] text-muted">
-        Code sent to <strong className="font-semibold text-foreground">{verification.phone}</strong> and{" "}
-        <strong className="font-semibold text-foreground">{verification.email}</strong>.{" "}
+        Code sent to <strong className="font-semibold text-foreground">{verification.phone}</strong>
+        {verification.email && (
+          <>
+            {" "}
+            and <strong className="font-semibold text-foreground">{verification.email}</strong>
+          </>
+        )}
+        .{" "}
         {expiresLeft > 0 ? expiryText(expiresLeft) : <span className="text-danger">This code has expired.</span>}
       </p>
 
@@ -176,7 +210,7 @@ export function OtpForm({ verification, devCode }: { verification: PendingRegist
         <SubmitButton
           pending={verifying || Boolean(state.redirectTo)}
           icon={<ShieldCheck className="h-4 w-4" strokeWidth={2.5} aria-hidden />}
-          label="Verify & Create Account"
+          label={config.submitLabel}
           pendingLabel="Verifying…"
         />
       </form>
@@ -200,8 +234,8 @@ export function OtpForm({ verification, devCode }: { verification: PendingRegist
       </form>
 
       <p className="mt-3 text-center text-sm text-muted">
-        Wrong details?{" "}
-        <Link href="/register" className="font-semibold text-primary hover:underline">
+        {config.startOverPrompt}{" "}
+        <Link href={config.startOverHref} className="font-semibold text-primary hover:underline">
           Start over
         </Link>
       </p>

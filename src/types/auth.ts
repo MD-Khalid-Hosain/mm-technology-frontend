@@ -41,10 +41,26 @@ export type PendingRegistration = {
   resendIn: number;
 };
 
+/**
+ * Password reset waiting for its one-time code (`verified: false`), or for the
+ * new password once the code has been confirmed (`verified: true`; `expiresIn`
+ * is then the time left to choose it). Phone and email arrive masked; email is
+ * empty when the account has none.
+ */
+export type PasswordReset = PendingRegistration & { verified: boolean };
+
+export type ForgotPasswordState = AuthFormState<"login", { login: string }>;
+
+export type NewPasswordField = "password" | "passwordConfirmation";
+export type NewPasswordState = AuthFormState<NewPasswordField, never> & {
+  /** The reset is gone (expired, already used): only "Start over" helps. */
+  closed?: boolean;
+};
+
 /** Result of submitting the one-time code. */
 export type OtpState = {
   error?: string;
-  /** The registration is gone (expired, too many attempts): only "Start over" helps. */
+  /** The registration or reset is gone (expired, too many attempts): only "Start over" helps. */
   closed?: boolean;
   /** Verified and signed in: the page to load next (see `useSignedInRedirect`). */
   redirectTo?: string;
