@@ -15,7 +15,7 @@ export type HomeTool = {
 
 export const homeTools: HomeTool[] = [
   { id: "laptop-finder", title: "Laptop Finder", subtitle: "Find your laptop easily", href: "/laptop", icon: "laptop" },
-  { id: "complaint", title: "Rise a Complain", subtitle: "Share your experience", href: "/user/service-requests", icon: "complaint" },
+  { id: "complaint", title: "Raise a Complain", subtitle: "Share your experience", href: "/user/service-requests", icon: "complaint" },
   // Pages not built yet: links are placeholders.
   { id: "ac-ton", title: "AC Ton Calculator", subtitle: "Find the perfect AC", href: "#", icon: "ac" },
   { id: "emi", title: "EMI Calculator", subtitle: "Plan your monthly payment", href: "#", icon: "emi" },
