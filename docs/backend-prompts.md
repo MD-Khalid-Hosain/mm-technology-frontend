@@ -839,7 +839,7 @@ allowed and refused move; cancel returns stock, points and promo usage; SMS queu
 payment change writes the note; notes 422s; 403 for staff on changes; 404 for an unknown number.
 ```
 
-## B10.4 · Admin customers API
+## B10.4 · Admin customers API ✅ done
 
 The admin Customers screens are built (`/admin/customers`, `/admin/customers/{id}`) and call these endpoints
 from `src/lib/api/admin-customers.ts`. Types: `docs/frontend/types/admin-customer.ts`.
@@ -874,6 +874,7 @@ Numbers used below:
     (ties: newest joined first). per_page 10|20|50|100 (default 20); page clamped to 1..pageCount;
     pageCount at least 1. Compute orders / spent with subqueries (withCount / withSum), not per row.
   - statusCounts = { all, active, blocked } with q and period applied but NOT status (the tabs show them).
+  - Unknown status / period / sort values are ignored (sort falls back to the default).
   - AdminCustomerListItem = { id, name, email (null if none), phone (null if none), orderCount,
     totalSpent, joinedAt, lastOrderAt, status }.
 - GET /api/admin/customers/{id} → { data: AdminCustomer } | 404
@@ -914,7 +915,7 @@ verify / resend / new-password steps get 403 (password unchanged, no token); unb
 unblock; 404 for an unknown id.
 ```
 
-## B10.5 · Admin promo codes & store settings API
+## B10.5 · Admin promo codes & store settings API ✅ done
 
 The admin Promo Codes screens (`/admin/promo-codes`, `/admin/promo-codes/new`, `/admin/promo-codes/{id}/edit`) and
 Store Settings (`/admin/settings`) are built and call these endpoints from `src/lib/api/admin-promos.ts` and
@@ -951,6 +952,7 @@ Compute the counts with subqueries (withCount / withSum), not per row.
   - sort: created | -created | code | -code | used | -used, default -created (ties: newest first).
     per_page 10|20|50|100 (default 20); page clamped to 1..pageCount; pageCount at least 1.
   - statusCounts = { all, active, scheduled, ended, off } with q applied but NOT status.
+  - Unknown status / sort values are ignored (sort falls back to the default).
 - GET /api/admin/promo-codes/{id} → { data: AdminPromoCode } | 404
 - POST /api/admin/promo-codes → 201 { data: AdminPromoCode } | 422
 - PUT /api/admin/promo-codes/{id} → 200 { data: AdminPromoCode } | 404 | 422
@@ -962,7 +964,9 @@ Compute the counts with subqueries (withCount / withSum), not per row.
     "This code is on orders already, so it can't be changed. Turn it off and add a new code instead."
   - label: required → "Write what the code gives, e.g. ৳500 off orders over ৳5,000."; max 120 →
     "Keep it to 120 characters or fewer."
-  - type: fixed | percent.
+  - type: fixed | percent → "Choose a fixed amount or a percentage."
+  - Fields of the other type are ignored and stored as null (a fixed code's percent / max_discount,
+    a percent code's amount).
   - fixed: amount required, integer 1..1,000,000 → "Enter how many Taka to take off."; store percent and
     max_discount as null.
   - percent: percent required, integer 1..100 → "Enter a percentage from 1 to 100."; max_discount null or
@@ -974,8 +978,9 @@ Compute the counts with subqueries (withCount / withSum), not per row.
     "Enter a whole number of 1 or more, or leave it empty."; per_customer_limit ≤ usage_limit →
     "This can't be more than the total uses."; on PUT, usage_limit below usedCount →
     "Already used 37 times. Set 37 or more, or leave it empty."
-  - is_active: boolean.
+  - is_active: boolean → "Choose whether the code is on or off."
 - PATCH /api/admin/promo-codes/{id} { is_active } → 200 { data: AdminPromoCode } | 404 | 422
+  (is_active not a boolean → "Choose whether the code is on or off.")
 - DELETE /api/admin/promo-codes/{id} → 204 | 404 | 409 { message: "This code is on orders, so it can't be
   deleted. Turn it off instead." } when orderCount > 0.
 
@@ -986,17 +991,21 @@ AdminStoreSettings = { shippingMethods: [{ id, label, fee, eta, isActive }],
 - PUT /api/admin/settings/shipping-methods { methods: [{ id | null, label, fee, eta, is_active }] }
   → 200 { data: AdminStoreSettings } | 422
   Saves the whole list in one transaction; array order = sort_order (0, 1, 2…).
-  - id null = a new method: id = slug of the label (Str::slug), made unique with -2, -3…; an id never changes.
+  - id null = a new method: id = slug of the label (Str::slug), at most 40 characters, made unique with
+    -2, -3…; "delivery" when the slug is empty (Str::slug transliterates, so "১২৩" becomes "123"). An id
+    never changes.
   - A known id missing from the list is DELETED (orders keep their shipping_method_label, so old orders
     still read correctly). An id that isn't in the table → 422 errors."methods.{i}.label"
     "This delivery method no longer exists. Reload the page."
   - methods: 1–10 items → "Add at least one delivery method." / "Keep it to 10 delivery methods or fewer.";
     at least one is_active → errors.methods "Keep at least one delivery method turned on."
   - methods.{i}.label: required → "Enter a name."; max 80 → "Keep it to 80 characters or fewer.";
-    unique in the list (case-insensitive) → "Two delivery methods have this name."
+    unique in the list (case-insensitive) → "Two delivery methods have this name." (on the later row only).
+    The same id twice → the later row gets "This delivery method no longer exists. Reload the page."
   - methods.{i}.fee: integer 0..100,000 → "Enter the fee in Taka (0 for free)."
   - methods.{i}.eta: required → "Write when it arrives, e.g. 1–2 working days."; max 80 →
     "Keep it to 80 characters or fewer."
+  - methods.{i}.is_active: boolean → "Choose whether this delivery method is on or off."
 - PUT /api/admin/settings/payment-methods { methods: [{ id, label, description, is_active }] }
   → 200 { data: AdminStoreSettings } | 422
   The ids must be exactly the existing ones (cod, online; the checkout code depends on them; none added or
@@ -1005,10 +1014,12 @@ AdminStoreSettings = { shippingMethods: [{ id, label, fee, eta, isActive }],
   - methods.{i}.label: required "Enter a name." / max 80 "Keep it to 80 characters or fewer."
   - methods.{i}.description: required "Write a short line for checkout." / max 200
     "Keep it to 200 characters or fewer."
+  - methods.{i}.is_active: boolean → "Choose whether this payment method is on or off."
+  - The same id twice → errors.methods "The payment methods have changed. Reload the page."
 Errors for list rows use the full key ("methods.2.fee"); the frontend shows each next to its field.
 
 Checkout after a change (B5/B6 already behave like this; keep it so): GET /api/checkout/options lists only
-the active methods in sort_order; POST /api/cart/quote treats a turned-off or deleted shipping method as none
+the active methods in sort_order (Online Payment only while the gateway has credentials, B8); POST /api/cart/quote treats a turned-off or deleted shipping method as none
 chosen (shipping null); POST /api/orders refuses it with its usual 422. The frontend clears its cached
 checkout options when it saves.
 

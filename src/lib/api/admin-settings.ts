@@ -71,9 +71,15 @@ export async function saveShippingMethods(token: string, methods: ShippingMethod
     methods.map((method) => {
       let id = method.id;
       if (!id) {
+        // Laravel's rule: a slug of the label, at most 40 characters, "-2", "-3"… when taken, "delivery" without letters.
         const base = slugifyName(method.label) || "delivery";
-        id = base;
-        for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+        const make = (n: number) => {
+          const suffix = n === 1 ? "" : `-${n}`;
+          return base.slice(0, 40 - suffix.length).replace(/-+$/, "") + suffix;
+        };
+        let n = 1;
+        id = make(n);
+        while (taken.has(id)) id = make(++n);
         taken.add(id);
       }
       return { id, label: method.label, fee: method.fee, eta: method.eta, isActive: method.isActive };

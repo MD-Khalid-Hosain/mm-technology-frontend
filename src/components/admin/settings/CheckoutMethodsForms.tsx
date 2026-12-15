@@ -320,7 +320,7 @@ type PaymentDraft = AdminPaymentMethod;
 
 const PAYMENT_NOTES: Record<string, string> = {
   cod: "The customer pays the courier in cash.",
-  online: "Opens the SSLCommerz payment page (bKash, Nagad, Rocket, cards).",
+  online: "Opens the SSLCommerz payment page (bKash, Nagad, Rocket, cards). Checkout only shows it while the gateway is set up.",
 };
 
 /** Payment methods: name, description, on / off and order. The methods themselves are fixed in code. */
