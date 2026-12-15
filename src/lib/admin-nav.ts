@@ -58,7 +58,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   {
     title: "Marketing",
     items: [
-      { label: "Promo Codes", href: "/admin/promo-codes", icon: TicketPercent, soon: true },
+      { label: "Promo Codes", href: "/admin/promo-codes", icon: TicketPercent },
       { label: "Flash Sale", href: "/admin/flash-sale", icon: Zap, soon: true },
       { label: "Homepage", href: "/admin/homepage", icon: LayoutTemplate, soon: true },
     ],
@@ -66,7 +66,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   {
     title: "Settings",
     items: [
-      { label: "Store Settings", href: "/admin/settings", icon: Settings, soon: true },
+      { label: "Store Settings", href: "/admin/settings", icon: Settings },
       { label: "PC Builder", href: "/admin/pc-builder", icon: Cpu, soon: true },
       { label: "Staff & Roles", href: "/admin/staff", icon: ShieldCheck, soon: true },
     ],

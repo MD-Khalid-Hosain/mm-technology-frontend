@@ -626,7 +626,8 @@ an admin token and a permission per action. Build them one module at a time, eac
 2. Products: build exactly the contract in "B10.2 · Admin products API" below (the admin screens use it).
 3. Orders: build exactly the contract in "B10.3 · Admin orders API" below.
 4. Customers: build exactly the contract in "B10.4 · Admin customers API" below.
-5. Promo codes, shipping methods, payment methods, flash sale end time.
+5. Promo codes, delivery and payment methods: build exactly the contract in "B10.5 · Admin promo codes & store settings API" below.
+   (The flash sale end time moves to the Flash Sale screen, designed later with Homepage.)
 6. Staff and roles (super_admin only).
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
 Whenever catalogue data changes, call the frontend revalidation webhook from a queued job:
@@ -913,6 +914,114 @@ verify / resend / new-password steps get 403 (password unchanged, no token); unb
 unblock; 404 for an unknown id.
 ```
 
+## B10.5 · Admin promo codes & store settings API
+
+The admin Promo Codes screens (`/admin/promo-codes`, `/admin/promo-codes/new`, `/admin/promo-codes/{id}/edit`) and
+Store Settings (`/admin/settings`) are built and call these endpoints from `src/lib/api/admin-promos.ts` and
+`src/lib/api/admin-settings.ts`. Types: `docs/frontend/types/admin-promo.ts`, `docs/frontend/types/admin-settings.ts`.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules" and the B9/B10 admin rules (admin token,
+permission per action, 403 "Your account doesn't have permission to do this."). Types: AdminPromoQuery,
+AdminPromoCode, AdminPromoList, PromoStatusCounts in docs/frontend/types/admin-promo.ts; AdminStoreSettings,
+AdminShippingMethod, AdminPaymentMethod in docs/frontend/types/admin-settings.ts. Tables from B5
+(promo_codes, shipping_methods, payment_methods) and B6 (orders.promo_code, promo_code_usages). No new tables.
+
+Permissions: promos.view and settings.view (super_admin, manager, staff) for the GETs; promos.manage and
+settings.manage (super_admin, manager) for every change. Add them to AdminRoles and re-sync the roles.
+
+PROMO CODES
+AdminPromoCode = { id, code, label, type, amount, percent, maxDiscount, minSubtotal, startsAt, endsAt,
+  usageLimit, perCustomerLimit, isActive, status, usedCount, discountGiven, orderCount, lastUsedAt,
+  createdAt, updatedAt }  (dates ISO 8601; amount null for percent codes; percent and maxDiscount null for
+  fixed codes)
+- status, worked out at request time in this order: "off" (is_active false) → "expired" (ends_at passed)
+  → "used_up" (usage_limit reached) → "scheduled" (starts_at in the future) → "active". Same rules as
+  PromoCode::isUsable / isExpired in the cart quote.
+- usedCount = promo_code_usages rows (cancelled orders already give theirs back).
+- discountGiven = sum of orders.promo_discount for orders with this code that aren't cancelled.
+- orderCount = orders of ANY status with orders.promo_code = this code. lastUsedAt = newest such order's
+  created_at, null when none.
+Compute the counts with subqueries (withCount / withSum), not per row.
+
+- GET /api/admin/promo-codes?q=&status=&sort=&page=&per_page=
+  → { data: AdminPromoCode[], meta: { total, page, perPage, pageCount, statusCounts } }
+  - q: code or label contains q (case-insensitive).
+  - status: active | scheduled | ended (= expired or used_up) | off.
+  - sort: created | -created | code | -code | used | -used, default -created (ties: newest first).
+    per_page 10|20|50|100 (default 20); page clamped to 1..pageCount; pageCount at least 1.
+  - statusCounts = { all, active, scheduled, ended, off } with q applied but NOT status.
+- GET /api/admin/promo-codes/{id} → { data: AdminPromoCode } | 404
+- POST /api/admin/promo-codes → 201 { data: AdminPromoCode } | 422
+- PUT /api/admin/promo-codes/{id} → 200 { data: AdminPromoCode } | 404 | 422
+  Body (both): { code, label, type, amount, percent, max_discount, min_subtotal, starts_at, ends_at,
+  usage_limit, per_customer_limit, is_active }. starts_at / ends_at are ISO 8601 with offset
+  (e.g. "2026-12-31T23:59:00+06:00") or null. Rules, first message per field (422 errors.<field>):
+  - code: trimmed, upper-cased, 3–40 of A–Z 0–9 "-" → "Use 3–40 letters, numbers or dashes, with no spaces."
+    Unique → "This code already exists." On PUT, when orderCount > 0 and the code changes →
+    "This code is on orders already, so it can't be changed. Turn it off and add a new code instead."
+  - label: required → "Write what the code gives, e.g. ৳500 off orders over ৳5,000."; max 120 →
+    "Keep it to 120 characters or fewer."
+  - type: fixed | percent.
+  - fixed: amount required, integer 1..1,000,000 → "Enter how many Taka to take off."; store percent and
+    max_discount as null.
+  - percent: percent required, integer 1..100 → "Enter a percentage from 1 to 100."; max_discount null or
+    integer 1..1,000,000 → "Enter the most Taka it can take off, or leave it empty."; store amount as null.
+  - min_subtotal: null (store 0) or integer 0..1,000,000 → "Enter the smallest order in Taka, or leave it empty."
+  - starts_at / ends_at: null or a valid date → "Enter a valid date and time."; ends_at after starts_at →
+    "The end must be after the start."
+  - usage_limit / per_customer_limit: null or integer 1..1,000,000 →
+    "Enter a whole number of 1 or more, or leave it empty."; per_customer_limit ≤ usage_limit →
+    "This can't be more than the total uses."; on PUT, usage_limit below usedCount →
+    "Already used 37 times. Set 37 or more, or leave it empty."
+  - is_active: boolean.
+- PATCH /api/admin/promo-codes/{id} { is_active } → 200 { data: AdminPromoCode } | 404 | 422
+- DELETE /api/admin/promo-codes/{id} → 204 | 404 | 409 { message: "This code is on orders, so it can't be
+  deleted. Turn it off instead." } when orderCount > 0.
+
+STORE SETTINGS (delivery and payment methods)
+AdminStoreSettings = { shippingMethods: [{ id, label, fee, eta, isActive }],
+                       paymentMethods: [{ id, label, description, isActive }] }  (each list in sort_order)
+- GET /api/admin/settings → { data: AdminStoreSettings }
+- PUT /api/admin/settings/shipping-methods { methods: [{ id | null, label, fee, eta, is_active }] }
+  → 200 { data: AdminStoreSettings } | 422
+  Saves the whole list in one transaction; array order = sort_order (0, 1, 2…).
+  - id null = a new method: id = slug of the label (Str::slug), made unique with -2, -3…; an id never changes.
+  - A known id missing from the list is DELETED (orders keep their shipping_method_label, so old orders
+    still read correctly). An id that isn't in the table → 422 errors."methods.{i}.label"
+    "This delivery method no longer exists. Reload the page."
+  - methods: 1–10 items → "Add at least one delivery method." / "Keep it to 10 delivery methods or fewer.";
+    at least one is_active → errors.methods "Keep at least one delivery method turned on."
+  - methods.{i}.label: required → "Enter a name."; max 80 → "Keep it to 80 characters or fewer.";
+    unique in the list (case-insensitive) → "Two delivery methods have this name."
+  - methods.{i}.fee: integer 0..100,000 → "Enter the fee in Taka (0 for free)."
+  - methods.{i}.eta: required → "Write when it arrives, e.g. 1–2 working days."; max 80 →
+    "Keep it to 80 characters or fewer."
+- PUT /api/admin/settings/payment-methods { methods: [{ id, label, description, is_active }] }
+  → 200 { data: AdminStoreSettings } | 422
+  The ids must be exactly the existing ones (cod, online; the checkout code depends on them; none added or
+  removed here) → errors.methods "The payment methods have changed. Reload the page."
+  Array order = sort_order. At least one is_active → errors.methods "Keep at least one payment method turned on."
+  - methods.{i}.label: required "Enter a name." / max 80 "Keep it to 80 characters or fewer."
+  - methods.{i}.description: required "Write a short line for checkout." / max 200
+    "Keep it to 200 characters or fewer."
+Errors for list rows use the full key ("methods.2.fee"); the frontend shows each next to its field.
+
+Checkout after a change (B5/B6 already behave like this; keep it so): GET /api/checkout/options lists only
+the active methods in sort_order; POST /api/cart/quote treats a turned-off or deleted shipping method as none
+chosen (shipping null); POST /api/orders refuses it with its usual 422. The frontend clears its cached
+checkout options when it saves.
+
+Feature tests: promo list q, every status and sort, statusCounts, pagination; the status order (off beats
+expired, expired beats used_up, used_up beats scheduled); usedCount / discountGiven / orderCount with a
+cancelled order (gives its use back but still counts in orderCount); create and update with every 422
+above; renaming a used code refused, renaming an unused one allowed; usage_limit below usedCount refused;
+PATCH on / off; DELETE 204 for an unused code and 409 for a used one; settings GET order; shipping PUT
+adds (slug id, unique suffix), renames, reorders, deletes, and every 422; payment PUT reorders and turns off,
+refuses changed ids and all-off; a turned-off method disappears from /api/checkout/options and the quote
+gives shipping null for it; 403 for staff on every change; 404 for an unknown promo id.
+```
+
 ## B11 · Production hardening
 
 ```text
@@ -929,5 +1038,5 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 These are linked or planned but not designed yet, so their backend steps are not included:
 notifications and
 service requests (empty placeholder pages today), an order detail page in the account, product reviews,
-wishlist and compare sync to the account, and the admin screens after Products, Orders and Customers (Promo Codes, Flash Sale, Homepage, Settings, PC Builder, Staff & Roles). Design each one first,
+wishlist and compare sync to the account, and the admin screens after Products, Orders, Customers, Promo Codes and Store Settings (Flash Sale, Homepage, PC Builder, Staff & Roles). Design each one first,
 then write its backend prompt in the same style.

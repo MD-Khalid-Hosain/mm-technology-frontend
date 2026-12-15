@@ -1,8 +1,16 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag, io } from "next/cache";
 import { apiBase } from "@/lib/api/config";
-import { promoRules, paymentMethods, shippingMethods } from "@/data/checkout";
 import { products } from "@/data/products";
 import { devStore } from "@/lib/api/account";
+import { CHECKOUT_CACHE_TAG } from "@/lib/api/cache-tags";
+import {
+  devPaymentMethods,
+  devPromos,
+  devShippingMethods,
+  promoDiscount,
+  promoStatus,
+  recordDevPromoUse,
+} from "@/lib/api/dev-checkout";
 import { CART_MAX_QUANTITY, REWARD_POINT_VALUE } from "@/lib/site";
 import { formatBdt } from "@/lib/format";
 import type { AccountSession, DeliveryAddress, OrderDetail } from "@/types/account";
@@ -23,10 +31,14 @@ import type { CartItemInput, CartLine, CartQuote, CartQuoteRequest, PaymentMetho
 
 export type CheckoutOptions = { shippingMethods: ShippingMethod[]; paymentMethods: PaymentMethod[] };
 
-/** Delivery and payment methods shown at checkout (Laravel while feature "cart" is on). */
+/**
+ * Delivery and payment methods shown at checkout (Laravel while feature "cart" is on).
+ * Admin Store Settings saves call updateTag(CHECKOUT_CACHE_TAG).
+ */
 export async function getCheckoutOptions(): Promise<CheckoutOptions> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(CHECKOUT_CACHE_TAG);
   const baseUrl = apiBase("cart");
   if (baseUrl) {
     const response = await fetch(`${baseUrl}/api/checkout/options`, { headers: { Accept: "application/json" } });
@@ -36,7 +48,15 @@ export async function getCheckoutOptions(): Promise<CheckoutOptions> {
     const data = (await response.json()) as { shipping_methods: ShippingMethod[]; payment_methods: PaymentMethod[] };
     return { shippingMethods: data.shipping_methods, paymentMethods: data.payment_methods };
   }
-  return { shippingMethods, paymentMethods };
+  // Development mock: the methods turned on in admin Store Settings, in their order.
+  return {
+    shippingMethods: devShippingMethods()
+      .filter((method) => method.isActive)
+      .map(({ id, label, fee, eta }) => ({ id, label, fee, eta })),
+    paymentMethods: devPaymentMethods()
+      .filter((method) => method.isActive)
+      .map(({ id, label, description }) => ({ id, label, description })),
+  };
 }
 
 const MAX_LINES = 50;
@@ -81,6 +101,7 @@ export async function getCartQuote(request: CartQuoteRequest, session: AccountSe
     }
     return (await response.json()) as CartQuote;
   }
+  await io(); // the mock reads the clock (promo code dates)
   return mockQuote(request, session);
 }
 
@@ -115,15 +136,17 @@ function mockQuote(request: CartQuoteRequest, session: AccountSession | null): C
   let promoError: string | undefined;
   const code = request.promoCode?.trim().toUpperCase();
   if (code) {
-    const rule = promoRules.find((item) => item.code === code);
-    if (!rule) {
+    // Codes from admin Promo Codes (dev mock). Per-customer limits are only checked by Laravel.
+    const rule = devPromos().find((item) => item.code === code);
+    const status = rule ? promoStatus(rule, Date.now()) : "off";
+    if (!rule || status === "off" || status === "scheduled") {
       promoError = "This promo code is not valid.";
+    } else if (status === "expired" || status === "used_up") {
+      promoError = "This promo code has expired.";
     } else if (subtotal < rule.minSubtotal) {
       promoError = `Add ${formatBdt(rule.minSubtotal - subtotal)} more to use ${rule.code}.`;
     } else {
-      const amount =
-        rule.type === "fixed" ? rule.amount : Math.min(rule.maxDiscount, Math.round((subtotal * rule.percent) / 100));
-      promo = { code: rule.code, label: rule.label, discount: Math.min(amount, subtotal) };
+      promo = { code: rule.code, label: rule.label, discount: promoDiscount(rule, subtotal) };
     }
   }
 
@@ -145,7 +168,7 @@ function mockQuote(request: CartQuoteRequest, session: AccountSession | null): C
     }
   }
 
-  const method = shippingMethods.find((item) => item.id === request.shippingMethod);
+  const method = devShippingMethods().find((item) => item.isActive && item.id === request.shippingMethod);
   const shipping = method && orderable.length > 0 ? method.fee : null;
 
   return {
@@ -254,8 +277,8 @@ export async function placeOrder(token: string, session: AccountSession, input: 
     subtotal: quote.subtotal,
     discount,
     shipping: quote.shipping ?? 0,
-    shippingMethod: shippingMethods.find((item) => item.id === input.shippingMethod)?.label ?? input.shippingMethod,
-    paymentMethod: paymentMethods.find((item) => item.id === input.paymentMethod)?.label ?? input.paymentMethod,
+    shippingMethod: devShippingMethods().find((item) => item.id === input.shippingMethod)?.label ?? input.shippingMethod,
+    paymentMethod: devPaymentMethods().find((item) => item.id === input.paymentMethod)?.label ?? input.paymentMethod,
     address: input.address,
     note: input.note || undefined,
   };
@@ -268,6 +291,9 @@ export async function placeOrder(token: string, session: AccountSession, input: 
     status: order.status,
   });
   store.orderDetails.set(number, order);
+  if (quote.promo) {
+    recordDevPromoUse(quote.promo.code, quote.promo.discount);
+  }
   store.rewardPoints -= quote.reward?.points ?? 0;
   if (input.saveAddress) {
     store.address = input.address;

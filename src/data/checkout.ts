@@ -5,6 +5,7 @@ import type { PaymentMethod, ShippingMethod } from "@/types/cart";
  * codes, delivery fees and payment methods, e.g.
  *   GET /api/checkout/options → { shipping_methods, payment_methods }
  * and validate promo codes inside POST /api/cart/quote.
+ * Seed data: Laravel's CheckoutSeeder (B5) and the dev mock in src/lib/api/dev-checkout.ts start from these.
  */
 
 export type PromoRule = {

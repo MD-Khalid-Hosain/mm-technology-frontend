@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { OrderStatus, PaymentStatus } from "@/types/account";
 import type { CustomerStatus } from "@/types/admin-customer";
+import type { PromoStatus } from "@/types/admin-promo";
 import type { StockStatus } from "@/types/product";
 import { cx } from "./cx";
 
@@ -104,5 +105,18 @@ const customerStatus: Record<CustomerStatus, { label: string; tone: BadgeTone }>
 
 export function CustomerStatusBadge({ status }: { status: CustomerStatus }) {
   const { label, tone } = customerStatus[status];
+  return <Badge tone={tone} dot>{label}</Badge>;
+}
+
+const promoStatus: Record<PromoStatus, { label: string; tone: BadgeTone }> = {
+  active: { label: "Active", tone: "success" },
+  scheduled: { label: "Scheduled", tone: "primary" },
+  expired: { label: "Expired", tone: "neutral" },
+  used_up: { label: "Used up", tone: "warning" },
+  off: { label: "Off", tone: "neutral" },
+};
+
+export function PromoStatusBadge({ status }: { status: PromoStatus }) {
+  const { label, tone } = promoStatus[status];
   return <Badge tone={tone} dot>{label}</Badge>;
 }
