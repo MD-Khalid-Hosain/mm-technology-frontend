@@ -7,3 +7,6 @@ export const CATALOG_CACHE_TAG = "catalog";
 
 /** Tag on the cached checkout options (delivery and payment methods); admin Store Settings saves update it. */
 export const CHECKOUT_CACHE_TAG = "checkout";
+
+/** Tag on the cached store details (invoice seller block); admin Store Settings saves update it. */
+export const STORE_DETAILS_CACHE_TAG = "store-details";

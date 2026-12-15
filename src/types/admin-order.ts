@@ -48,6 +48,9 @@ export type AdminOrderLine = {
   price: number;
   quantity: number;
   lineTotal: number;
+  /** SKU and warranty as they were when the order was placed (B10.8); null when the product had none. */
+  sku?: string | null;
+  warranty?: string | null;
 };
 
 /** A status change in the order's history. */
@@ -87,6 +90,8 @@ export type AdminOrder = {
   reward: { points: number; discount: number } | null;
   shipping: number;
   total: number;
+  /** Taka received so far (B10.8): the total once paid, successful payments while partly paid, else 0. */
+  amountPaid?: number;
   /** Labels as shown at checkout. */
   shippingMethod: string;
   paymentMethod: string;

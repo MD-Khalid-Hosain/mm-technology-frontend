@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatBdt } from "@/lib/format";
 import type { OrderStatus, OrderSummary, PaymentStatus } from "@/types/account";
 
@@ -16,6 +17,14 @@ export const paymentLabel: Record<PaymentStatus, string> = {
   paid: "Paid",
   refunded: "Refunded",
 };
+
+/** Order status pill (order list and order page). */
+export function OrderStatusPill({ status }: { status: OrderStatus }) {
+  const style = statusStyle[status];
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${style.className}`}>{style.label}</span>;
+}
+
+export const accountOrderHref = (number: string) => `/user/orders/${encodeURIComponent(number)}`;
 
 const columns = ["Order", "Date", "Amount", "Payment", "Status", "Action"];
 
@@ -48,10 +57,13 @@ export function OrdersTable({ orders, emptyText = "No orders found." }: { orders
             </tr>
           ) : (
             orders.map((order) => {
-              const status = statusStyle[order.status];
               return (
                 <tr key={order.id} className="border-b border-border last:border-0">
-                  <td className="px-5 py-3.5 font-semibold text-foreground sm:px-6">#{order.number}</td>
+                  <td className="px-5 py-3.5 font-semibold text-foreground sm:px-6">
+                    <Link href={accountOrderHref(order.number)} className="hover:text-primary hover:underline">
+                      #{order.number}
+                    </Link>
+                  </td>
                   <td className="px-5 py-3.5 text-muted sm:px-6">
                     {new Date(order.placedAt).toLocaleDateString("en-GB", {
                       day: "numeric",
@@ -63,13 +75,16 @@ export function OrdersTable({ orders, emptyText = "No orders found." }: { orders
                   <td className="px-5 py-3.5 font-semibold sm:px-6">{formatBdt(order.total)}</td>
                   <td className="px-5 py-3.5 sm:px-6">{paymentLabel[order.paymentStatus]}</td>
                   <td className="px-5 py-3.5 sm:px-6">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}>
-                      {status.label}
-                    </span>
+                    <OrderStatusPill status={order.status} />
                   </td>
                   <td className="px-5 py-3.5 text-right sm:px-6">
-                    {/* Order detail page arrives with the orders API. */}
-                    <span className="text-xs text-muted">—</span>
+                    <Link
+                      href={accountOrderHref(order.number)}
+                      className="text-sm font-semibold text-primary hover:underline"
+                      aria-label={`View order ${order.number}`}
+                    >
+                      View
+                    </Link>
                   </td>
                 </tr>
               );

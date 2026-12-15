@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { PaymentMethodsForm, ShippingMethodsForm } from "@/components/admin/settings/CheckoutMethodsForms";
+import { StoreDetailsForm } from "@/components/admin/settings/StoreDetailsForm";
 import { AdminCard } from "@/components/admin/ui/AdminCard";
 import { AdminEmptyState } from "@/components/admin/ui/AdminEmptyState";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { requireAdmin } from "@/lib/api/admin-auth";
 import { AdminApiError, getAdminSettings } from "@/lib/api/admin-settings";
+import { DEFAULT_STORE_DETAILS } from "@/lib/invoice";
 import type { AdminStoreSettings } from "@/types/admin-settings";
 
 export const metadata: Metadata = {
@@ -18,7 +20,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Store Settings"
-        description="The delivery and payment options customers choose from at checkout."
+        description="Delivery and payment options at checkout, and the details printed on invoices."
         breadcrumbs={[{ label: "Dashboard", href: "/admin" }, { label: "Store Settings" }]}
       />
       <Suspense fallback={<SettingsSkeleton />}>
@@ -49,6 +51,7 @@ async function Settings() {
     <div className="grid gap-6">
       <ShippingMethodsForm methods={settings.shippingMethods} />
       <PaymentMethodsForm methods={settings.paymentMethods} />
+      <StoreDetailsForm details={settings.storeDetails ?? DEFAULT_STORE_DETAILS} />
     </div>
   );
 }

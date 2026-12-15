@@ -265,15 +265,10 @@ export async function placeOrder(token: string, session: AccountSession, input: 
     total: quote.total,
     paymentStatus: "unpaid",
     status: "pending",
-    lines: quote.lines.map(({ productId, slug, name, image, price, quantity, lineTotal }) => ({
-      productId,
-      slug,
-      name,
-      image,
-      price,
-      quantity,
-      lineTotal,
-    })),
+    lines: quote.lines.map(({ productId, slug, name, image, price, quantity, lineTotal }) => {
+      const product = products.find((item) => item.id === productId);
+      return { productId, slug, name, image, price, quantity, lineTotal, sku: product?.sku ?? null, warranty: product?.warranty ?? null };
+    }),
     subtotal: quote.subtotal,
     discount,
     shipping: quote.shipping ?? 0,

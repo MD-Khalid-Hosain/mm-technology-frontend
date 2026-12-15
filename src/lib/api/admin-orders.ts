@@ -154,7 +154,7 @@ const PAYMENT_LABELS: Record<PaymentStatus, string> = { unpaid: "Unpaid", partia
 /* ---------- Development mock ---------- */
 
 type DevOrder = Omit<AdminOrder, "allowedStatuses">;
-const DEV_STORE_VERSION = 3;
+const DEV_STORE_VERSION = 4;
 type DevStore = { version: number; orders: Map<string, DevOrder>; nextId: number };
 const globalStore = globalThis as typeof globalThis & { __mmAdminOrders?: DevStore };
 
@@ -210,6 +210,8 @@ function seed(): DevStore {
         price: product.price,
         quantity,
         lineTotal: product.price * quantity,
+        sku: product.sku ?? null,
+        warranty: product.warranty ?? null,
       };
     });
     const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);

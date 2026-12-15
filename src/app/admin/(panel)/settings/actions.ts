@@ -2,6 +2,7 @@
 
 import { updateTag } from "next/cache";
 import {
+  INVOICE_NOTE_MAX,
   MAX_SHIPPING_METHODS,
   METHOD_DESCRIPTION_MAX,
   METHOD_ETA_MAX,
@@ -9,10 +10,15 @@ import {
   NO_PAYMENT_ON,
   NO_SHIPPING_ON,
   SHIPPING_FEE_MAX,
+  STORE_ADDRESS_MAX,
+  STORE_NAME_MAX,
+  STORE_PHONE_PATTERN,
+  STORE_TRADE_LICENCE_MAX,
 } from "@/lib/admin-settings-fields";
 import { requireAdmin } from "@/lib/api/admin-auth";
-import { AdminApiError, savePaymentMethods, saveShippingMethods } from "@/lib/api/admin-settings";
-import { CHECKOUT_CACHE_TAG } from "@/lib/api/cache-tags";
+import { AdminApiError, savePaymentMethods, saveShippingMethods, saveStoreDetails } from "@/lib/api/admin-settings";
+import { CHECKOUT_CACHE_TAG, STORE_DETAILS_CACHE_TAG } from "@/lib/api/cache-tags";
+import type { StoreDetails } from "@/types/invoice";
 import type { PaymentMethodInput, SettingsSaveResult, ShippingMethodInput } from "@/types/admin-settings";
 
 const UNAVAILABLE = "Could not reach the server. Nothing was saved; please try again.";
@@ -85,4 +91,36 @@ export async function saveShippingMethodsAction(raw: unknown): Promise<SettingsS
 
 export async function savePaymentMethodsAction(raw: unknown): Promise<SettingsSaveResult> {
   return save(checkPayment(raw), savePaymentMethods);
+}
+
+/** Seller details printed on invoices; same rules and messages as Laravel (B10.8). */
+export async function saveStoreDetailsAction(raw: unknown): Promise<SettingsSaveResult> {
+  const { token } = await requireAdmin("/admin/settings");
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const details: StoreDetails = {
+    name: str(input.name),
+    address: str(input.address).replace(/\r\n/g, "\n"),
+    phone: str(input.phone),
+    email: str(input.email),
+    tradeLicence: str(input.tradeLicence) || null,
+    invoiceNote: str(input.invoiceNote).replace(/\r\n/g, "\n") || null,
+  };
+  const errors: Record<string, string> = {};
+  if (details.name.length < 2) errors.name = "Enter the business name.";
+  else if (details.name.length > STORE_NAME_MAX) errors.name = `Keep it to ${STORE_NAME_MAX} characters or fewer.`;
+  if (details.address.length < 5) errors.address = "Enter the store address.";
+  else if (details.address.length > STORE_ADDRESS_MAX) errors.address = `Keep it to ${STORE_ADDRESS_MAX} characters or fewer.`;
+  if (!STORE_PHONE_PATTERN.test(details.phone)) errors.phone = "Enter a phone number.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email) || details.email.length > 120) errors.email = "Enter a valid email address.";
+  if ((details.tradeLicence?.length ?? 0) > STORE_TRADE_LICENCE_MAX) errors.trade_licence = `Keep it to ${STORE_TRADE_LICENCE_MAX} characters or fewer.`;
+  if ((details.invoiceNote?.length ?? 0) > INVOICE_NOTE_MAX) errors.invoice_note = `Keep it to ${INVOICE_NOTE_MAX} characters or fewer.`;
+  if (Object.keys(errors).length) return { ok: false, message: FIX_FIELDS, errors };
+  try {
+    const result = await saveStoreDetails(token, details);
+    if (result.ok) updateTag(STORE_DETAILS_CACHE_TAG); // customer invoices print the new details at once
+    return result;
+  } catch (error) {
+    console.error(error);
+    return { ok: false, message: error instanceof AdminApiError ? error.message : UNAVAILABLE, errors: {} };
+  }
 }

@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ExternalLink, Mail, MessageSquare, PackageSearch, Phone, StickyNote } from "lucide-react";
+import { AlertTriangle, ExternalLink, Mail, MessageSquare, PackageCheck, PackageSearch, Phone, Printer, StickyNote } from "lucide-react";
 import { OrderNoteForm, OrderStatusForm, PaymentStatusForm } from "@/components/admin/orders/OrderControls";
 import { AdminCard } from "@/components/admin/ui/AdminCard";
 import { AdminEmptyState } from "@/components/admin/ui/AdminEmptyState";
 import { OrderStatusBadge, PaymentStatusBadge, orderStatusLabel } from "@/components/admin/ui/Badge";
+import { ButtonLink } from "@/components/admin/ui/Button";
 import { PageHeader } from "@/components/admin/ui/PageHeader";
 import { FormSkeleton } from "@/components/admin/ui/Skeletons";
 import { cx } from "@/components/admin/ui/cx";
@@ -14,6 +15,7 @@ import { ProductImage } from "@/components/product/ProductImage";
 import { requireAdmin } from "@/lib/api/admin-auth";
 import { AdminApiError, getAdminOrder } from "@/lib/api/admin-orders";
 import { formatBdt } from "@/lib/format";
+import { adminPrintHref } from "@/lib/invoice";
 import type { AdminOrder } from "@/types/admin-order";
 
 export async function generateMetadata({ params }: PageProps<"/admin/orders/[number]">): Promise<Metadata> {
@@ -81,6 +83,16 @@ async function OrderView({ params }: { params: PageProps<"/admin/orders/[number]
           </span>
         }
         breadcrumbs={breadcrumbs}
+        actions={
+          <>
+            <ButtonLink href={adminPrintHref([order.number], "packing")} target="_blank" variant="secondary" icon={PackageCheck}>
+              Packing slip
+            </ButtonLink>
+            <ButtonLink href={adminPrintHref([order.number])} target="_blank" icon={Printer}>
+              Print invoice
+            </ButtonLink>
+          </>
+        }
       />
       {/* Phones: one column ordered items → status → payment → delivery → activity (the columns
           use display: contents there, so each card's order-* applies). */}

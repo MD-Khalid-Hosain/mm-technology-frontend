@@ -97,7 +97,7 @@ function useListSave(
   return { saving, dirty, setDirty, errors, message, submit, reset };
 }
 
-function Alert({ children }: { children: ReactNode }) {
+export function Alert({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
@@ -110,7 +110,7 @@ function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-function Footer({
+export function Footer({
   dirty,
   saving,
   onReset,

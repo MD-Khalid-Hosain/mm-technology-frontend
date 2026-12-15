@@ -1,6 +1,8 @@
 import { paymentMethods, promoRules, shippingMethods } from "@/data/checkout";
 import type { AdminPromoCode, PromoStatus } from "@/types/admin-promo";
+import { DEFAULT_STORE_DETAILS } from "@/lib/invoice";
 import type { AdminPaymentMethod, AdminShippingMethod } from "@/types/admin-settings";
+import type { StoreDetails } from "@/types/invoice";
 
 /*
  * Development mock of Laravel's checkout settings: promo codes, delivery and payment
@@ -17,9 +19,10 @@ type Store = {
   nextPromoId: number;
   shipping: AdminShippingMethod[];
   payment: AdminPaymentMethod[];
+  storeDetails: StoreDetails;
 };
 
-const STORE_VERSION = 1;
+const STORE_VERSION = 2;
 const globalStore = globalThis as typeof globalThis & { __mmDevCheckout?: Store };
 
 const promo = (id: number, fields: Partial<DevPromo> & Pick<DevPromo, "code" | "label" | "type">): DevPromo => ({
@@ -143,6 +146,7 @@ function store(): Store {
       nextPromoId: promos.length + 1,
       shipping: shippingMethods.map((method) => ({ ...method, isActive: true })),
       payment: paymentMethods.map((method) => ({ ...method, isActive: true })),
+      storeDetails: { ...DEFAULT_STORE_DETAILS },
     };
   }
   return globalStore.__mmDevCheckout;
@@ -151,6 +155,12 @@ function store(): Store {
 export const devPromos = () => store().promos;
 export const devShippingMethods = () => store().shipping;
 export const devPaymentMethods = () => store().payment;
+
+export const devStoreDetails = () => store().storeDetails;
+
+export function setDevStoreDetails(details: StoreDetails): void {
+  store().storeDetails = details;
+}
 
 export function setDevShippingMethods(methods: AdminShippingMethod[]): void {
   store().shipping = methods;

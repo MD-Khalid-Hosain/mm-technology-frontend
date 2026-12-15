@@ -630,6 +630,7 @@ an admin token and a permission per action. Build them one module at a time, eac
    (The flash sale end time moves to the Flash Sale screen, designed later with Homepage.)
 6. Staff and roles (super_admin only).
 7. Dashboard stats: today's orders and sales, pending orders, low stock, new customers.
+8. Invoices: build exactly the contract in "B10.8 · Invoices: line snapshots, amount paid, store details" below.
 Whenever catalogue data changes, call the frontend revalidation webhook from a queued job:
 POST {FRONTEND_URL}/api/revalidate, header x-revalidate-secret: {REVALIDATE_SECRET}, JSON { "tags": ["catalog"] }
 → 200 { revalidated: string[] } | 400 | 401 | 503. Send nothing while FRONTEND_URL or REVALIDATE_SECRET is empty.
@@ -1033,6 +1034,51 @@ refuses changed ids and all-off; a turned-off method disappears from /api/checko
 gives shipping null for it; 403 for staff on every change; 404 for an unknown promo id.
 ```
 
+## B10.8 · Invoices: line snapshots, amount paid, store details
+
+The frontend prints invoices and packing slips itself (A4 pages, "Save as PDF" from the browser), so Laravel
+only adds the data they need. Admin: `/admin/print/orders?numbers=…&doc=invoice|packing` (one or up to 50
+orders), opened from the order page, the orders row menu and bulk selection. Customers: `/user/orders/{number}`
+(new account order page) and `/user/orders/{number}/invoice`. Types: StoreDetails in
+`docs/frontend/types/invoice.ts`; the new fields in `docs/frontend/types/admin-order.ts` (AdminOrderLine,
+AdminOrder) and `docs/frontend/types/account.ts` (OrderLine, OrderDetail). No VAT / Mushak for now.
+
+```text
+Follow docs/frontend/backend-prompts.md "Ground rules" and the B9/B10 admin rules.
+
+1. Line snapshots. order_lines gets sku (nullable string 60) and warranty (nullable string 60), the same sizes as products, copied from
+   the product when the order is placed (POST /api/orders), like name and price already are. A migration
+   fills them for existing lines from the product when it still exists (null otherwise).
+   Add { sku, warranty } (null when empty) to every order line in GET /api/admin/orders/{number}
+   (AdminOrderLine) and GET /api/orders/{number} (OrderLine).
+
+2. Amount paid. Add amountPaid (whole Taka) to AdminOrder and to the customer OrderDetail:
+   - paid → total; unpaid and refunded → 0;
+   - partial → sum of successful payments (B8 payments table) for the order, capped at total
+     (0 when the status was set to partial by hand with no payment recorded).
+
+3. Store details (the seller block on every invoice). Setting keys: store_name, store_address, store_phone,
+   store_email, store_trade_licence, invoice_note. Seed: "MM Technology", "Dhaka, Bangladesh",
+   "09609663284", "info@mmtechnology.com.bd", null, "Please keep this invoice for warranty claims."
+   StoreDetails = { name, address, phone, email, tradeLicence (null when empty), invoiceNote (null when empty) }
+   - GET /api/admin/settings → AdminStoreSettings gains storeDetails: StoreDetails.
+   - PUT /api/admin/settings/store-details { name, address, phone, email, trade_licence, invoice_note }
+     → 200 { data: AdminStoreSettings } | 422 (settings.manage). Trim every field; address and invoice_note
+     keep line breaks (\r\n → \n). Rules, first message per field:
+     - name: 2–120 → "Enter the business name." / "Keep it to 120 characters or fewer."
+     - address: 5–300 → "Enter the store address." / "Keep it to 300 characters or fewer."
+     - phone: 6–20 of digits, spaces, + - ( ) → "Enter a phone number."
+     - email: valid, max 120 → "Enter a valid email address."
+     - trade_licence: nullable, max 60 → "Keep it to 60 characters or fewer."
+     - invoice_note: nullable, max 500 → "Keep it to 500 characters or fewer."
+   - GET /api/store/details (public, no token) → { data: StoreDetails }. Cache it (clear on save); the
+     frontend caches it too and clears its copy when an admin saves.
+
+Feature tests: sku / warranty copied at placement and unchanged after the product is edited; the backfill;
+amountPaid for each payment status (partial with and without payments); store details GET (admin and public),
+PUT with every 422 and line breaks kept; 403 for staff on the PUT.
+```
+
 ## B11 · Production hardening
 
 ```text
@@ -1048,6 +1094,6 @@ error logging, .env.example complete, HTTPS only, a deployment checklist in the 
 
 These are linked or planned but not designed yet, so their backend steps are not included:
 notifications and
-service requests (empty placeholder pages today), an order detail page in the account, product reviews,
+service requests (empty placeholder pages today), product reviews,
 wishlist and compare sync to the account, and the admin screens after Products, Orders, Customers, Promo Codes and Store Settings (Flash Sale, Homepage, PC Builder, Staff & Roles). Design each one first,
 then write its backend prompt in the same style.

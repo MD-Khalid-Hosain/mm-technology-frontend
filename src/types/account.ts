@@ -82,14 +82,27 @@ export type AddressState = AuthFormState<AddressField, DeliveryAddress>;
 export type PasswordField = "currentPassword" | "password" | "passwordConfirmation";
 export type PasswordState = WithSuccess<AuthFormState<PasswordField, Record<string, never>>>;
 
-export type OrderLine = { productId: string; slug: string; name: string; image: string; price: number; quantity: number; lineTotal: number };
+export type OrderLine = {
+  productId: string;
+  slug: string;
+  name: string;
+  image: string;
+  price: number;
+  quantity: number;
+  lineTotal: number;
+  /** SKU and warranty as they were when the order was placed (B10.8); null when the product had none. */
+  sku?: string | null;
+  warranty?: string | null;
+};
 
-/** One placed order (checkout confirmation). */
+/** One placed order (checkout confirmation, account order page, invoice). */
 export type OrderDetail = OrderSummary & {
   lines: OrderLine[];
   subtotal: number;
   discount: number;
   shipping: number;
+  /** Taka received so far (B10.8): the total once paid, successful payments while partly paid, else 0. */
+  amountPaid?: number;
   shippingMethod: string;
   paymentMethod: string;
   address: DeliveryAddress;

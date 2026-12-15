@@ -2,9 +2,12 @@ import { AdminApiError, adminBaseUrl, adminFetch, devOnly, jsonBody, readJson, s
 import {
   devPaymentMethods,
   devShippingMethods,
+  devStoreDetails,
   setDevPaymentMethods,
   setDevShippingMethods,
+  setDevStoreDetails,
 } from "@/lib/api/dev-checkout";
+import type { StoreDetails } from "@/types/invoice";
 import type {
   AdminStoreSettings,
   PaymentMethodInput,
@@ -21,6 +24,8 @@ import type {
  *       → { data: AdminStoreSettings } | 422 (errors keyed "methods" or "methods.{i}.{field}")
  *   PUT /api/admin/settings/payment-methods  { methods: [{ id, label, description, is_active }] }
  *       → { data: AdminStoreSettings } | 422
+ *   PUT /api/admin/settings/store-details { name, address, phone, email, trade_licence, invoice_note }
+ *       → { data: AdminStoreSettings } | 422 (B10.8: the seller block on invoices)
  * The array order is the checkout order.
  */
 
@@ -106,7 +111,31 @@ export async function savePaymentMethods(token: string, methods: PaymentMethodIn
   return { ok: true, settings: devSettings() };
 }
 
+/** Seller details printed on invoices. */
+export async function saveStoreDetails(token: string, details: StoreDetails): Promise<SettingsSaveResult> {
+  if (adminBaseUrl()) {
+    const response = await adminFetch(
+      token,
+      "/api/admin/settings/store-details",
+      jsonBody("PUT", {
+        name: details.name,
+        address: details.address,
+        phone: details.phone,
+        email: details.email,
+        trade_licence: details.tradeLicence,
+        invoice_note: details.invoiceNote,
+      }),
+    );
+    if (response.status === 422) return readRowErrors(response);
+    return { ok: true, settings: (await readJson<{ data: AdminStoreSettings }>(response, "Saving store details")).data };
+  }
+  devOnly();
+  setDevStoreDetails({ ...details });
+  return { ok: true, settings: devSettings() };
+}
+
 const devSettings = (): AdminStoreSettings => ({
   shippingMethods: devShippingMethods().map((method) => ({ ...method })),
   paymentMethods: devPaymentMethods().map((method) => ({ ...method })),
+  storeDetails: { ...devStoreDetails() },
 });

@@ -1,3 +1,5 @@
+import type { StoreDetails } from "@/types/invoice";
+
 /*
  * Admin store settings (docs/backend-prompts.md B10.5): the delivery and payment
  * methods checkout offers (GET /api/checkout/options lists the ones turned on,
@@ -27,6 +29,8 @@ export type AdminStoreSettings = {
   /** In checkout order. */
   shippingMethods: AdminShippingMethod[];
   paymentMethods: AdminPaymentMethod[];
+  /** Seller details printed on invoices (B10.8); missing until Laravel has them. */
+  storeDetails?: StoreDetails;
 };
 
 /** A delivery method row as saved; id null = new. */
@@ -39,6 +43,7 @@ export type SettingsSaveResult =
   | {
       ok: false;
       message: string;
-      /** Row errors keyed "{index}.{field}" (e.g. "0.label"), plus "methods" for the whole list. */
+      /** Row errors keyed "{index}.{field}" (e.g. "0.label"), plus "methods" for the whole list;
+       *  store details use their request keys (name, address, phone, email, trade_licence, invoice_note). */
       errors: Record<string, string>;
     };

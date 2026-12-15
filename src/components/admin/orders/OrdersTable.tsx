@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ClipboardList, Eye, Phone, SearchX } from "lucide-react";
+import { ClipboardList, Eye, PackageCheck, Phone, Printer, SearchX } from "lucide-react";
 import { ActionMenu } from "@/components/admin/ui/ActionMenu";
+import { Button } from "@/components/admin/ui/Button";
 import { AdminEmptyState } from "@/components/admin/ui/AdminEmptyState";
 import { OrderStatusBadge, PaymentStatusBadge, paymentStatusOptions } from "@/components/admin/ui/Badge";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
@@ -11,6 +12,7 @@ import { TableToolbar } from "@/components/admin/ui/TableToolbar";
 import { useUrlParams } from "@/components/admin/ui/use-url-params";
 import { cx } from "@/components/admin/ui/cx";
 import { formatBdt } from "@/lib/format";
+import { adminPrintHref, MAX_PRINT_ORDERS } from "@/lib/invoice";
 import type { OrderStatus } from "@/types/account";
 import type { AdminOrderListItem, OrderStatusCounts } from "@/types/admin-order";
 
@@ -161,11 +163,31 @@ export function OrdersTable({
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
+        getRowLabel={(row) => `order ${row.number}`}
+        selectable
+        bulkActions={(ids) => {
+          const numbers = rows.filter((row) => ids.includes(row.id)).map((row) => row.number);
+          const tooMany = numbers.length > MAX_PRINT_ORDERS;
+          const open = (doc: "invoice" | "packing") => window.open(adminPrintHref(numbers, doc), "_blank", "noopener");
+          return (
+            <>
+              <Button size="sm" variant="secondary" icon={Printer} disabled={tooMany} onClick={() => open("invoice")}>
+                Print invoices
+              </Button>
+              <Button size="sm" variant="secondary" icon={PackageCheck} disabled={tooMany} onClick={() => open("packing")}>
+                Print packing slips
+              </Button>
+              {tooMany ? <span className="text-xs font-medium text-danger">Choose {MAX_PRINT_ORDERS} or fewer to print.</span> : null}
+            </>
+          );
+        }}
         rowActions={(row) => (
           <ActionMenu
             label={`Actions for order ${row.number}`}
             items={[
               { label: "View order", icon: Eye, href: orderHref(row) },
+              { label: "Print invoice", icon: Printer, href: adminPrintHref([row.number]), external: true },
+              { label: "Packing slip", icon: PackageCheck, href: adminPrintHref([row.number], "packing"), external: true },
               { label: `Call ${row.customerPhone}`, icon: Phone, onSelect: () => window.location.assign(`tel:${row.customerPhone}`) },
             ]}
           />
